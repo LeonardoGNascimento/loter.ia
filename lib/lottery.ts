@@ -235,9 +235,15 @@ function computeAnalise(config: GameConfig, draws: Draw[], stats: NumberStat[]):
   const porFrequencia = [...stats].sort(
     (a, b) => b.frequencia - a.frequencia || a.atraso - b.atraso || a.numero - b.numero
   );
-  const porAtraso = [...stats].sort(
-    (a, b) => b.atraso - a.atraso || b.frequencia - a.frequencia || a.numero - b.numero
-  );
+  // só quem realmente está sem sair; na Lotofácil sobram poucas (15 de 25 saem por concurso),
+  // então completa com as MENOS sorteadas — nunca com dezenas que acabaram de sair muito
+  const atrasadasReais = stats
+    .filter((s) => s.atraso > 0)
+    .sort((a, b) => b.atraso - a.atraso || a.frequencia - b.frequencia || a.numero - b.numero);
+  const complementoFrias = stats
+    .filter((s) => s.atraso === 0)
+    .sort((a, b) => a.frequencia - b.frequencia || a.numero - b.numero);
+  const porAtraso = [...atrasadasReais, ...complementoFrias];
   // score combinado: dezena que sai muito E está sem sair há alguns concursos
   const porScore = [...stats]
     .map((s) => ({
@@ -274,7 +280,7 @@ function computeAnalise(config: GameConfig, draws: Draw[], stats: NumberStat[]):
     },
     {
       nome: "Mais atrasadas",
-      descricao: `As ${config.drawn} dezenas há mais tempo sem sair`,
+      descricao: `Dezenas há mais tempo sem sair, completadas pelas menos sorteadas`,
       dezenas: porAtraso.slice(0, config.drawn).map((s) => s.numero).sort((a, b) => a - b),
     },
     {
