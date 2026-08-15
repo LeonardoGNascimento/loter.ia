@@ -306,6 +306,46 @@ export default function Dashboard() {
               <h2 className="border-b border-zinc-200 px-5 py-4 text-lg font-semibold dark:border-zinc-800">
                 Últimos resultados
               </h2>
+
+              {/* análise de padrões dos sorteios */}
+              <div className="border-b border-zinc-200 p-5 dark:border-zinc-800">
+                <div className="rounded-xl border-2 p-4" style={{ borderColor: config.color }}>
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-semibold">🧬 Palpite pelos padrões dos sorteios</h3>
+                    <CopyButton dezenas={data.analise.palpitePadroes.dezenas} />
+                  </div>
+                  <p className="mb-3 text-xs text-zinc-400">
+                    Jogo montado imitando o comportamento das últimas {data.totalConcursos}{" "}
+                    edições: repetições do concurso anterior, proporção de pares e as
+                    dezenas de melhor score. Padrão passado não garante resultado.
+                  </p>
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {data.analise.palpitePadroes.dezenas.map((n) => (
+                      <span
+                        key={n}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold text-white tabular-nums"
+                        style={{ backgroundColor: config.color }}
+                      >
+                        {String(n).padStart(2, "0")}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
+                    <span>
+                      🔁 repete <strong>{data.analise.palpitePadroes.repetidasDoUltimo}</strong>{" "}
+                      do último (média {data.analise.padroes.mediaRepetidas})
+                    </span>
+                    <span>
+                      ⚖️ <strong>{data.analise.palpitePadroes.pares}</strong> pares (média{" "}
+                      {data.analise.padroes.mediaPares})
+                    </span>
+                    <span>
+                      ➕ soma <strong>{data.analise.palpitePadroes.soma}</strong> (média{" "}
+                      {data.analise.padroes.mediaSoma})
+                    </span>
+                  </div>
+                </div>
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="text-left text-zinc-500">
@@ -313,6 +353,7 @@ export default function Dashboard() {
                       <th className="px-5 py-2.5 font-medium">Concurso</th>
                       <th className="px-3 py-2.5 font-medium">Data</th>
                       <th className="px-3 py-2.5 font-medium">Dezenas</th>
+                      <th className="px-3 py-2.5 font-medium">Padrões</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -340,6 +381,12 @@ export default function Dashboard() {
                             ))}
                           </div>
                         </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-xs tabular-nums text-zinc-500">
+                          {draw.pares} pares · soma {draw.soma}
+                          {draw.repetidasAnterior != null && (
+                            <> · repete {draw.repetidasAnterior}</>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -355,6 +402,30 @@ export default function Dashboard() {
         )}
       </main>
     </div>
+  );
+}
+
+function CopyButton({ dezenas }: { dezenas: number[] }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    const text = dezenas.map((n) => String(n).padStart(2, "0")).join(" ");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard indisponível — ignora
+    }
+  }
+
+  return (
+    <button
+      onClick={copy}
+      className="shrink-0 rounded-md border border-zinc-300 px-2 py-0.5 text-xs text-zinc-500 transition hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+    >
+      {copied ? "Copiado ✓" : "Copiar"}
+    </button>
   );
 }
 

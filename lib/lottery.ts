@@ -34,6 +34,12 @@ export interface Draw {
   concurso: number;
   data: string;
   dezenas: number[];
+  /** Quantidade de dezenas pares do concurso (calculado) */
+  pares?: number;
+  /** Soma das dezenas do concurso (calculado) */
+  soma?: number;
+  /** Dezenas repetidas em relação ao concurso anterior; null quando não há anterior no período */
+  repetidasAnterior?: number | null;
 }
 
 export interface NumberStat {
@@ -63,9 +69,18 @@ export interface Padroes {
   mediaRepetidas: number;
 }
 
+export interface PalpitePadroes {
+  dezenas: number[];
+  /** Quantas dezenas do palpite vieram do último concurso */
+  repetidasDoUltimo: number;
+  pares: number;
+  soma: number;
+}
+
 export interface Analise {
   padroes: Padroes;
   sugestoes: Sugestao[];
+  palpitePadroes: PalpitePadroes;
 }
 
 export interface GameStats {
@@ -189,12 +204,24 @@ export function computeStats(game: GameKey, draws: Draw[]): GameStats {
     .map((s) => s.numero)
     .sort((a, b) => a - b);
 
+  const drawsDetalhados = draws.map((draw, index) => {
+    const anterior = draws[index + 1];
+    return {
+      ...draw,
+      pares: draw.dezenas.filter((n) => n % 2 === 0).length,
+      soma: draw.dezenas.reduce((acc, n) => acc + n, 0),
+      repetidasAnterior: anterior
+        ? draw.dezenas.filter((n) => anterior.dezenas.includes(n)).length
+        : null,
+    };
+  });
+
   return {
     game,
     label: config.label,
     totalConcursos: total,
     ultimoConcurso: draws[0].concurso,
-    draws,
+    draws: drawsDetalhados,
     stats,
     quentes,
     frios,
@@ -290,5 +317,65 @@ function computeAnalise(config: GameConfig, draws: Draw[], stats: NumberStat[]):
     },
   ];
 
-  return { padroes, sugestoes };
+  return {
+    padroes,
+    sugestoes,
+    palpitePadroes: gerarPalpitePadroes(config, draws, padroes, porScore),
+  };
+}
+
+/**
+ * Monta um jogo que imita os padrões históricos do período:
+ * - repete do último concurso a média histórica de repetições
+ * - busca a média histórica de dezenas pares
+ * - dentro dessas regras, prioriza as dezenas de maior score (frequência + atraso)
+ */
+function gerarPalpitePadroes(
+  config: GameConfig,
+  draws: Draw[],
+  padroes: Padroes,
+  porScore: (NumberStat & { score: number })[]
+): PalpitePadroes {
+  const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+  const ultimo = new Set(draws[0].dezenas);
+  const alvoRepetidas = clamp(Math.round(padroes.mediaRepetidas), 0, config.drawn);
+  const alvoPares = clamp(Math.round(padroes.mediaPares), 0, config.drawn);
+
+  const doUltimo = porScore.filter((s) => ultimo.has(s.numero));
+  const foraUltimo = porScore.filter((s) => !ultimo.has(s.numero));
+
+  const escolhidas = [
+    ...doUltimo.slice(0, alvoRepetidas),
+    ...foraUltimo.slice(0, config.drawn - alvoRepetidas),
+  ];
+  // universo pequeno pode não ter dezenas "de fora" suficientes — completa com o que sobrar
+  for (const s of porScore) {
+    if (escolhidas.length === config.drawn) break;
+    if (!escolhidas.includes(s)) escolhidas.push(s);
+  }
+
+  // ajuste de paridade: troca a pior dezena do lado excedente pela melhor do lado faltante,
+  // sempre entre dezenas do mesmo grupo (dentro/fora do último) para não quebrar as repetições
+  const contaPares = () => escolhidas.filter((s) => s.numero % 2 === 0).length;
+  for (let guard = 0; guard < config.drawn && contaPares() !== alvoPares; guard++) {
+    const excessoDePares = contaPares() > alvoPares;
+    const sai = [...escolhidas]
+      .reverse()
+      .find((s) => (s.numero % 2 === 0) === excessoDePares);
+    if (!sai) break;
+    const grupo = ultimo.has(sai.numero) ? doUltimo : foraUltimo;
+    const entra = grupo.find(
+      (s) => !escolhidas.includes(s) && (s.numero % 2 === 0) !== excessoDePares
+    );
+    if (!entra) break;
+    escolhidas.splice(escolhidas.indexOf(sai), 1, entra);
+  }
+
+  const dezenas = escolhidas.map((s) => s.numero).sort((a, b) => a - b);
+  return {
+    dezenas,
+    repetidasDoUltimo: dezenas.filter((n) => ultimo.has(n)).length,
+    pares: dezenas.filter((n) => n % 2 === 0).length,
+    soma: dezenas.reduce((acc, n) => acc + n, 0),
+  };
 }
