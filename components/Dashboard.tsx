@@ -175,6 +175,42 @@ export default function Dashboard() {
 
         {data && !loading && (
           <>
+            {/* próximo sorteio */}
+            {data.proximo && (data.proximo.data || data.proximo.valorEstimado) && (
+              <div
+                className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border px-5 py-4 text-white"
+                style={{ backgroundColor: config.color, borderColor: config.color }}
+              >
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide opacity-80">
+                    Próximo sorteio
+                  </p>
+                  <p className="text-xl font-bold tabular-nums">
+                    {data.proximo.data ?? "—"}
+                  </p>
+                </div>
+                {data.proximo.valorEstimado != null && data.proximo.valorEstimado > 0 && (
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wide opacity-80">
+                      Prêmio estimado
+                    </p>
+                    <p className="text-xl font-bold tabular-nums">
+                      {data.proximo.valorEstimado.toLocaleString("pt-BR", {
+                        style: "currency",
+                        currency: "BRL",
+                        maximumFractionDigits: 0,
+                      })}
+                    </p>
+                  </div>
+                )}
+                {data.proximo.acumulado && (
+                  <span className="ml-auto rounded-full bg-white/20 px-3 py-1 text-sm font-bold">
+                    💰 ACUMULOU
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* resumo */}
             <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
               <SummaryCard

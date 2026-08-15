@@ -83,11 +83,18 @@ export interface Analise {
   palpitePadroes: PalpitePadroes;
 }
 
+export interface ProximoConcurso {
+  data: string | null;
+  valorEstimado: number | null;
+  acumulado: boolean;
+}
+
 export interface GameStats {
   game: GameKey;
   label: string;
   totalConcursos: number;
   ultimoConcurso: number;
+  proximo: ProximoConcurso | null;
   draws: Draw[];
   stats: NumberStat[];
   quentes: number[];
@@ -103,15 +110,24 @@ interface CaixaResponse {
   numero: number;
   dataApuracao: string;
   listaDezenas: string[];
+  dataProximoConcurso?: string;
+  valorEstimadoProximoConcurso?: number;
+  acumulado?: boolean;
 }
 
 interface FallbackResponse {
   concurso: number;
   data: string;
   dezenas: string[];
+  dataProximoConcurso?: string;
+  valorEstimadoProximoConcurso?: number;
+  acumulou?: boolean;
 }
 
-async function fetchFromCaixa(game: GameKey, concurso?: number): Promise<Draw> {
+/** Draw do concurso mais recente carrega também os dados do próximo sorteio */
+type LatestDraw = Draw & { proximo?: ProximoConcurso };
+
+async function fetchFromCaixa(game: GameKey, concurso?: number): Promise<LatestDraw> {
   const url = concurso ? `${CAIXA_API}/${game}/${concurso}` : `${CAIXA_API}/${game}`;
   const res = await fetch(url, {
     headers: {
@@ -131,10 +147,15 @@ async function fetchFromCaixa(game: GameKey, concurso?: number): Promise<Draw> {
     concurso: json.numero,
     data: json.dataApuracao,
     dezenas: json.listaDezenas.map(Number),
+    proximo: {
+      data: json.dataProximoConcurso ?? null,
+      valorEstimado: json.valorEstimadoProximoConcurso ?? null,
+      acumulado: json.acumulado ?? false,
+    },
   };
 }
 
-async function fetchFromFallback(game: GameKey, concurso?: number): Promise<Draw> {
+async function fetchFromFallback(game: GameKey, concurso?: number): Promise<LatestDraw> {
   const url = `${FALLBACK_API}/${game}/${concurso ?? "latest"}`;
   const res = await fetch(url, {
     headers: { Accept: "application/json" },
@@ -150,10 +171,15 @@ async function fetchFromFallback(game: GameKey, concurso?: number): Promise<Draw
     concurso: json.concurso,
     data: json.data,
     dezenas: json.dezenas.map(Number),
+    proximo: {
+      data: json.dataProximoConcurso ?? null,
+      valorEstimado: json.valorEstimadoProximoConcurso ?? null,
+      acumulado: json.acumulou ?? false,
+    },
   };
 }
 
-async function fetchConcurso(game: GameKey, concurso?: number): Promise<Draw> {
+async function fetchConcurso(game: GameKey, concurso?: number): Promise<LatestDraw> {
   try {
     return await fetchFromCaixa(game, concurso);
   } catch {
@@ -162,7 +188,7 @@ async function fetchConcurso(game: GameKey, concurso?: number): Promise<Draw> {
   }
 }
 
-export async function fetchLastDraws(game: GameKey, count: number): Promise<Draw[]> {
+export async function fetchLastDraws(game: GameKey, count: number): Promise<LatestDraw[]> {
   const latest = await fetchConcurso(game);
   const previousNumbers: number[] = [];
   for (let n = latest.concurso - 1; n > latest.concurso - count && n > 0; n--) {
@@ -172,7 +198,7 @@ export async function fetchLastDraws(game: GameKey, count: number): Promise<Draw
   return [latest, ...previous];
 }
 
-export function computeStats(game: GameKey, draws: Draw[]): GameStats {
+export function computeStats(game: GameKey, draws: LatestDraw[]): GameStats {
   const config = GAMES[game];
   const total = draws.length;
   const stats: NumberStat[] = [];
@@ -221,6 +247,7 @@ export function computeStats(game: GameKey, draws: Draw[]): GameStats {
     label: config.label,
     totalConcursos: total,
     ultimoConcurso: draws[0].concurso,
+    proximo: draws[0].proximo ?? null,
     draws: drawsDetalhados,
     stats,
     quentes,
