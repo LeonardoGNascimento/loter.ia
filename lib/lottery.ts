@@ -81,6 +81,8 @@ export interface GameStats {
 }
 
 const CAIXA_API = "https://servicebus2.caixa.gov.br/portaldeloterias/api";
+// espelho comunitário — a Caixa devolve 403 para IPs de datacenter/fora do Brasil
+const FALLBACK_API = "https://loteriascaixa-api.herokuapp.com/api";
 
 interface CaixaResponse {
   numero: number;
@@ -88,10 +90,21 @@ interface CaixaResponse {
   listaDezenas: string[];
 }
 
-async function fetchConcurso(game: GameKey, concurso?: number): Promise<Draw> {
+interface FallbackResponse {
+  concurso: number;
+  data: string;
+  dezenas: string[];
+}
+
+async function fetchFromCaixa(game: GameKey, concurso?: number): Promise<Draw> {
   const url = concurso ? `${CAIXA_API}/${game}/${concurso}` : `${CAIXA_API}/${game}`;
   const res = await fetch(url, {
-    headers: { Accept: "application/json" },
+    headers: {
+      Accept: "application/json",
+      // WAF da Caixa recusa clients sem User-Agent de navegador
+      "User-Agent":
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+    },
     // cache de 10 min — resultados não mudam a cada request
     next: { revalidate: 600 },
   });
@@ -104,6 +117,34 @@ async function fetchConcurso(game: GameKey, concurso?: number): Promise<Draw> {
     data: json.dataApuracao,
     dezenas: json.listaDezenas.map(Number),
   };
+}
+
+async function fetchFromFallback(game: GameKey, concurso?: number): Promise<Draw> {
+  const url = `${FALLBACK_API}/${game}/${concurso ?? "latest"}`;
+  const res = await fetch(url, {
+    headers: { Accept: "application/json" },
+    next: { revalidate: 600 },
+  });
+  if (!res.ok) {
+    throw new Error(
+      `API de loterias ${res.status} para ${game} concurso ${concurso ?? "latest"}`
+    );
+  }
+  const json = (await res.json()) as FallbackResponse;
+  return {
+    concurso: json.concurso,
+    data: json.data,
+    dezenas: json.dezenas.map(Number),
+  };
+}
+
+async function fetchConcurso(game: GameKey, concurso?: number): Promise<Draw> {
+  try {
+    return await fetchFromCaixa(game, concurso);
+  } catch {
+    // Caixa bloqueada (403 em VPS estrangeira) ou fora do ar — usa o espelho
+    return fetchFromFallback(game, concurso);
+  }
 }
 
 export async function fetchLastDraws(game: GameKey, count: number): Promise<Draw[]> {
