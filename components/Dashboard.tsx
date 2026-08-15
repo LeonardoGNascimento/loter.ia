@@ -4,8 +4,48 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { GAMES, GameKey, GameStats } from "@/lib/lottery";
 
-const COUNT_OPTIONS = [10, 15, 20, 30, 50];
+const COUNT_OPTIONS = [10, 15, 20, 30, 50, 100];
+// centro 3x3 do volante 5x5 da Lotofácil
+const MIOLO_LOTOFACIL = new Set([7, 8, 9, 12, 13, 14, 17, 18, 19]);
 type SortMode = "numero" | "frequencia";
+
+/** Sorteios da Caixa acontecem por volta das 20h de Brasília (23h UTC) */
+function parseDataSorteio(data: string): Date | null {
+  const [dia, mes, ano] = data.split("/").map(Number);
+  if (!dia || !mes || !ano) return null;
+  return new Date(Date.UTC(ano, mes - 1, dia, 23, 0, 0));
+}
+
+function Countdown({ data }: { data: string }) {
+  const [restante, setRestante] = useState<string | null>(null);
+
+  useEffect(() => {
+    const alvo = parseDataSorteio(data);
+    if (!alvo) return;
+    const atualiza = () => {
+      const ms = alvo.getTime() - Date.now();
+      if (ms <= 0) {
+        setRestante(null);
+        return;
+      }
+      const totalMin = Math.floor(ms / 60000);
+      const dias = Math.floor(totalMin / (60 * 24));
+      const horas = Math.floor((totalMin % (60 * 24)) / 60);
+      const min = totalMin % 60;
+      setRestante(dias > 0 ? `${dias}d ${horas}h ${min}min` : `${horas}h ${min}min`);
+    };
+    atualiza();
+    const id = setInterval(atualiza, 30000);
+    return () => clearInterval(id);
+  }, [data]);
+
+  if (!restante) return null;
+  return (
+    <span className="rounded-full bg-white/20 px-3 py-1 text-sm font-semibold tabular-nums">
+      ⏱ em {restante}
+    </span>
+  );
+}
 
 export default function Dashboard() {
   const router = useRouter();
@@ -16,6 +56,23 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dezenaSelecionada, setDezenaSelecionada] = useState<number | null>(null);
+  const [picksCompartilhados, setPicksCompartilhados] = useState<number[] | null>(null);
+
+  // jogo compartilhado por link: /?g=lotofacil&d=01-03-05...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const g = params.get("g");
+    const d = params.get("d");
+    if (!g || !d || !(g in GAMES)) return;
+    const dezenas = d
+      .split("-")
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n >= GAMES[g as GameKey].min && n <= GAMES[g as GameKey].max);
+    if (dezenas.length === 0) return;
+    setGame(g as GameKey);
+    setPicksCompartilhados([...new Set(dezenas)].sort((a, b) => a - b));
+    window.history.replaceState(null, "", "/");
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -211,11 +268,14 @@ export default function Dashboard() {
                     </p>
                   </div>
                 )}
-                {data.proximo.acumulado && (
-                  <span className="ml-auto rounded-full bg-white/20 px-3 py-1 text-sm font-bold">
-                    💰 ACUMULOU
-                  </span>
-                )}
+                <span className="ml-auto flex flex-wrap items-center gap-2">
+                  {data.proximo.data && <Countdown data={data.proximo.data} />}
+                  {data.proximo.acumulado && (
+                    <span className="rounded-full bg-white/20 px-3 py-1 text-sm font-bold">
+                      💰 ACUMULOU
+                    </span>
+                  )}
+                </span>
               </div>
             )}
 
@@ -296,6 +356,44 @@ export default function Dashboard() {
                   <SuggestionCard key={s.nome} sugestao={s} color={config.color} />
                 ))}
               </div>
+
+              {/* duplas e trios quentes */}
+              <div className="mt-4 grid gap-3 md:grid-cols-2">
+                {(
+                  [
+                    ["🔗 Duplas que mais saem juntas", data.analise.duplasQuentes],
+                    ["🧩 Trios que mais saem juntos", data.analise.triosQuentes],
+                  ] as const
+                ).map(([titulo, combos]) => (
+                  <div
+                    key={titulo}
+                    className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+                  >
+                    <h3 className="mb-3 text-sm font-semibold">{titulo}</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {combos.map((c) => (
+                        <span
+                          key={c.dezenas.join("-")}
+                          className="flex items-center gap-1 rounded-full bg-zinc-100 py-1 pl-1 pr-2.5 dark:bg-zinc-800"
+                        >
+                          {c.dezenas.map((n) => (
+                            <span
+                              key={n}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white tabular-nums"
+                              style={{ backgroundColor: config.color }}
+                            >
+                              {String(n).padStart(2, "0")}
+                            </span>
+                          ))}
+                          <span className="text-xs tabular-nums text-zinc-500">
+                            ×{c.vezes}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </section>
 
             {/* grade de frequência */}
@@ -303,10 +401,18 @@ export default function Dashboard() {
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-lg font-semibold">Frequência por dezena</h2>
                 <span className="text-xs text-zinc-400">
-                  cor mais forte = saiu mais vezes
+                  {game === "lotofacil" && sort === "numero"
+                    ? "formato real do volante · ponto cinza = miolo · clique para ver a evolução"
+                    : "cor mais forte = saiu mais vezes · clique para ver a evolução"}
                 </span>
               </div>
-              <div className="grid grid-cols-5 gap-2 sm:grid-cols-8 lg:grid-cols-10">
+              <div
+                className={
+                  game === "lotofacil" && sort === "numero"
+                    ? "mx-auto grid max-w-md grid-cols-5 gap-2"
+                    : "grid grid-cols-5 gap-2 sm:grid-cols-8 lg:grid-cols-10"
+                }
+              >
                 {sortedStats.map((s) => {
                   const intensity = s.frequencia / maxFreq;
                   return (
@@ -329,6 +435,14 @@ export default function Dashboard() {
                       }}
                       title={`Dezena ${s.numero}: saiu ${s.frequencia}x em ${data.totalConcursos} (atraso ${s.atraso})`}
                     >
+                      {game === "lotofacil" &&
+                        sort === "numero" &&
+                        MIOLO_LOTOFACIL.has(s.numero) && (
+                          <span
+                            aria-hidden
+                            className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-zinc-400/60"
+                          />
+                        )}
                       <div className="text-lg font-bold tabular-nums">
                         {String(s.numero).padStart(2, "0")}
                       </div>
@@ -402,11 +516,57 @@ export default function Dashboard() {
                         <p className="mt-2 text-[11px] text-zinc-400">
                           Linha do tempo do mais antigo (esquerda) ao mais recente (direita).
                         </p>
+                        <TendenciaChart
+                          numero={dezenaSelecionada}
+                          draws={cronologicos}
+                          color={config.color}
+                        />
                       </>
                     );
                   })()}
                 </div>
               )}
+            </section>
+
+            {/* comparação de períodos */}
+            <ComparacaoPeriodos
+              game={game}
+              count={count}
+              quentesAtuais={data.quentes}
+              color={config.color}
+            />
+
+            {/* probabilidades reais */}
+            <section className="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+              <h2 className="mb-1 text-lg font-semibold">🎲 Probabilidades reais</h2>
+              <p className="mb-3 text-xs text-zinc-400">
+                Matemática pura da aposta simples ({data.label}) — essas chances não mudam
+                com histórico, palpite ou padrão. É contra isso que qualquer estratégia
+                joga.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full max-w-md text-sm">
+                  <thead className="text-left text-zinc-500">
+                    <tr>
+                      <th className="py-1.5 pr-4 font-medium">Faixa</th>
+                      <th className="py-1.5 font-medium">Chance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.probabilidades.map((p) => (
+                      <tr
+                        key={p.descricao}
+                        className="border-t border-zinc-100 dark:border-zinc-800"
+                      >
+                        <td className="py-1.5 pr-4">{p.descricao}</td>
+                        <td className="py-1.5 tabular-nums">
+                          1 em {p.umEm.toLocaleString("pt-BR")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
 
             {/* quentes / frias */}
@@ -632,7 +792,12 @@ export default function Dashboard() {
             </section>
 
             {/* conferidor / simulador */}
-            <Conferidor key={game} game={game} draws={data.draws} />
+            <Conferidor
+              key={game}
+              game={game}
+              draws={data.draws}
+              initialPicks={picksCompartilhados}
+            />
 
             <p className="pb-8 text-center text-xs text-zinc-400">
               Sorteios são independentes: frequência passada não altera a chance real no
@@ -645,17 +810,178 @@ export default function Dashboard() {
   );
 }
 
+/** Linha de tendência: frequência móvel (janela de 5 concursos) da dezena */
+function TendenciaChart({
+  numero,
+  draws,
+  color,
+}: {
+  numero: number;
+  draws: GameStats["draws"]; // do mais antigo para o mais recente
+  color: string;
+}) {
+  const janela = Math.min(5, Math.max(2, Math.floor(draws.length / 2)));
+  const presencas: number[] = draws.map((d) => (d.dezenas.includes(numero) ? 1 : 0));
+  const pontos: { concurso: number; valor: number }[] = [];
+  for (let i = janela - 1; i < presencas.length; i++) {
+    const soma = presencas.slice(i - janela + 1, i + 1).reduce((a, b) => a + b, 0);
+    pontos.push({ concurso: draws[i].concurso, valor: (soma / janela) * 100 });
+  }
+  if (pontos.length < 2) return null;
+
+  const W = 600;
+  const H = 120;
+  const PAD = { top: 10, right: 12, bottom: 22, left: 40 };
+  const x = (i: number) =>
+    PAD.left + (i / (pontos.length - 1)) * (W - PAD.left - PAD.right);
+  const y = (v: number) => PAD.top + (1 - v / 100) * (H - PAD.top - PAD.bottom);
+  const path = pontos.map((p, i) => `${i === 0 ? "M" : "L"}${x(i)},${y(p.valor)}`).join(" ");
+
+  return (
+    <div className="mt-4">
+      <p className="mb-1 text-xs font-medium text-zinc-500">
+        Tendência — frequência móvel (janela de {janela} concursos)
+      </p>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full text-zinc-400"
+        role="img"
+        aria-label={`Tendência da dezena ${numero}`}
+      >
+        {[0, 50, 100].map((v) => (
+          <g key={v}>
+            <line
+              x1={PAD.left}
+              x2={W - PAD.right}
+              y1={y(v)}
+              y2={y(v)}
+              stroke="currentColor"
+              strokeOpacity="0.15"
+              strokeWidth="1"
+            />
+            <text
+              x={PAD.left - 6}
+              y={y(v) + 3}
+              textAnchor="end"
+              fontSize="10"
+              fill="currentColor"
+            >
+              {v}%
+            </text>
+          </g>
+        ))}
+        <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" />
+        {pontos.map((p, i) => (
+          <circle key={i} cx={x(i)} cy={y(p.valor)} r="8" fill="transparent">
+            <title>{`#${p.concurso}: ${p.valor.toFixed(0)}% na janela`}</title>
+          </circle>
+        ))}
+        <text x={PAD.left} y={H - 6} fontSize="10" fill="currentColor">
+          #{pontos[0].concurso}
+        </text>
+        <text x={W - PAD.right} y={H - 6} textAnchor="end" fontSize="10" fill="currentColor">
+          #{pontos[pontos.length - 1].concurso}
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+/** Compara as dezenas quentes do período atual com outro período */
+function ComparacaoPeriodos({
+  game,
+  count,
+  quentesAtuais,
+  color,
+}: {
+  game: GameKey;
+  count: number;
+  quentesAtuais: number[];
+  color: string;
+}) {
+  const outroPeriodo = count <= 20 ? 50 : 10;
+  const [quentesOutro, setQuentesOutro] = useState<number[] | null>(null);
+
+  useEffect(() => {
+    let ativo = true;
+    setQuentesOutro(null);
+    fetch(`/api/stats/${game}?count=${outroPeriodo}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (ativo && d.quentes) setQuentesOutro(d.quentes);
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+    };
+  }, [game, outroPeriodo]);
+
+  if (!quentesOutro) return null;
+  const comuns = quentesAtuais.filter((n) => quentesOutro.includes(n));
+
+  const Chips = ({ nums, destaque }: { nums: number[]; destaque: number[] }) => (
+    <div className="flex flex-wrap gap-1.5">
+      {[...nums].sort((a, b) => a - b).map((n) => (
+        <span
+          key={n}
+          className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold tabular-nums ${
+            destaque.includes(n)
+              ? "text-white"
+              : "bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+          }`}
+          style={destaque.includes(n) ? { backgroundColor: color } : undefined}
+        >
+          {String(n).padStart(2, "0")}
+        </span>
+      ))}
+    </div>
+  );
+
+  return (
+    <section className="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+      <h2 className="mb-1 text-lg font-semibold">🆚 Comparação de períodos</h2>
+      <p className="mb-4 text-xs text-zinc-400">
+        As "quentes" mudam conforme o período — prova de que padrão de curto prazo é
+        instável. Coloridas = aparecem nos dois períodos ({comuns.length} em comum).
+      </p>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <h3 className="mb-2 text-sm font-medium text-zinc-500">
+            Últimos {count} concursos
+          </h3>
+          <Chips nums={quentesAtuais} destaque={comuns} />
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-medium text-zinc-500">
+            Últimos {outroPeriodo} concursos
+          </h3>
+          <Chips nums={quentesOutro} destaque={comuns} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 interface JogoSalvo {
   id: number;
   dezenas: number[];
 }
 
-function Conferidor({ game, draws }: { game: GameKey; draws: GameStats["draws"] }) {
+function Conferidor({
+  game,
+  draws,
+  initialPicks,
+}: {
+  game: GameKey;
+  draws: GameStats["draws"];
+  initialPicks?: number[] | null;
+}) {
   const config = GAMES[game];
   const storageKey = `loteria.jogos.${game}`;
-  const [picks, setPicks] = useState<number[]>([]);
-  const [conferido, setConferido] = useState<number[] | null>(null);
+  const [picks, setPicks] = useState<number[]>(initialPicks ?? []);
+  const [conferido, setConferido] = useState<number[] | null>(initialPicks ?? null);
   const [salvos, setSalvos] = useState<JogoSalvo[]>([]);
+  const [linkCopiado, setLinkCopiado] = useState(false);
 
   useEffect(() => {
     try {
@@ -664,6 +990,19 @@ function Conferidor({ game, draws }: { game: GameKey; draws: GameStats["draws"] 
       setSalvos([]);
     }
   }, [storageKey]);
+
+  async function compartilhar() {
+    const url = `${window.location.origin}/?g=${game}&d=${picks
+      .map((n) => String(n).padStart(2, "0"))
+      .join("-")}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkCopiado(true);
+      setTimeout(() => setLinkCopiado(false), 2000);
+    } catch {
+      // clipboard indisponível — ignora
+    }
+  }
 
   function toggle(n: number) {
     setConferido(null);
@@ -755,6 +1094,13 @@ function Conferidor({ game, draws }: { game: GameKey; draws: GameStats["draws"] 
             💾 Salvar jogo
           </button>
           <button
+            onClick={compartilhar}
+            disabled={picks.length === 0}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          >
+            {linkCopiado ? "Link copiado ✓" : "🔗 Compartilhar"}
+          </button>
+          <button
             onClick={() => setConferido(picks)}
             disabled={picks.length === 0}
             className="rounded-lg px-4 py-1.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
@@ -798,6 +1144,12 @@ function Conferidor({ game, draws }: { game: GameKey; draws: GameStats["draws"] 
                     </span>
                   ))}
                 </div>
+                <MonteCarlo
+                  dezenas={conferido}
+                  draws={draws}
+                  min={config.min}
+                  max={config.max}
+                />
               </>
             );
           })()}
@@ -855,6 +1207,68 @@ function Conferidor({ game, draws }: { game: GameKey; draws: GameStats["draws"] 
         </div>
       )}
     </section>
+  );
+}
+
+/** Compara o jogo do usuário com jogos aleatórios do mesmo tamanho, nos mesmos concursos */
+function MonteCarlo({
+  dezenas,
+  draws,
+  min,
+  max,
+}: {
+  dezenas: number[];
+  draws: GameStats["draws"];
+  min: number;
+  max: number;
+}) {
+  const resultado = useMemo(() => {
+    const SIMULACOES = 2000;
+    const universo: number[] = [];
+    for (let n = min; n <= max; n++) universo.push(n);
+
+    const mediaDe = (jogo: number[]) => {
+      let total = 0;
+      for (const d of draws) {
+        for (const n of jogo) if (d.dezenas.includes(n)) total++;
+      }
+      return total / draws.length;
+    };
+
+    const minhaMedia = mediaDe(dezenas);
+    const medias: number[] = [];
+    for (let s = 0; s < SIMULACOES; s++) {
+      // sorteia `dezenas.length` números sem repetição (Fisher-Yates parcial)
+      const pool = [...universo];
+      for (let i = 0; i < dezenas.length; i++) {
+        const j = i + Math.floor(Math.random() * (pool.length - i));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      medias.push(mediaDe(pool.slice(0, dezenas.length)));
+    }
+    medias.sort((a, b) => a - b);
+    const abaixo = medias.filter((m) => m < minhaMedia).length;
+    const percentil = Math.round((abaixo / SIMULACOES) * 100);
+    const mediaAleatoria = medias.reduce((a, b) => a + b, 0) / SIMULACOES;
+    return { minhaMedia, mediaAleatoria, percentil };
+  }, [dezenas, draws, min, max]);
+
+  const leitura =
+    resultado.percentil >= 95
+      ? "muito acima do esperado — sorte pura, aproveite a história"
+      : resultado.percentil <= 5
+        ? "muito abaixo do esperado — azar puro, também acontece"
+        : "dentro do esperado por sorte";
+
+  return (
+    <div className="mt-3 rounded-lg bg-zinc-50 px-3 py-2.5 text-xs text-zinc-600 dark:bg-zinc-800/60 dark:text-zinc-300">
+      🎲 <strong>Contra o acaso:</strong> seu jogo fez média de{" "}
+      <strong className="tabular-nums">{resultado.minhaMedia.toFixed(1)}</strong> acertos;
+      2.000 jogos aleatórios do mesmo tamanho fizeram média de{" "}
+      <strong className="tabular-nums">{resultado.mediaAleatoria.toFixed(1)}</strong> nos
+      mesmos concursos. Seu jogo fica no percentil{" "}
+      <strong className="tabular-nums">{resultado.percentil}</strong> — {leitura}.
+    </div>
   );
 }
 

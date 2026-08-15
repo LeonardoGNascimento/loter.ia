@@ -15,6 +15,23 @@ interface Release {
 const RELEASES: Release[] = [
   {
     data: "15/08/2026",
+    titulo: "Análises avançadas e app instalável",
+    emoji: "🔬",
+    itens: [
+      "Duplas e trios que mais saem juntos no período",
+      "Probabilidades reais: a chance matemática de cada faixa da aposta simples",
+      "Contra o acaso: seu jogo comparado com 2.000 jogos aleatórios nos mesmos concursos",
+      "Comparação de períodos: as dezenas quentes de agora vs um período maior",
+      "Compartilhar jogo por link: mande seu jogo para um amigo conferir",
+      "Contagem regressiva para o próximo sorteio",
+      "Volante 5×5 real na Lotofácil, com marcação do miolo",
+      "Gráfico de tendência da dezena selecionada",
+      "Período de análise ampliado para até 100 concursos",
+      "Instale o loter.ia como app no celular (PWA)",
+    ],
+  },
+  {
+    data: "15/08/2026",
     titulo: "Conferidor, premiações e muito mais",
     emoji: "🚀",
     itens: [

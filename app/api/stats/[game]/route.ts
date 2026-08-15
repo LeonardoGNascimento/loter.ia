@@ -15,7 +15,7 @@ export async function GET(
   }
 
   const countParam = request.nextUrl.searchParams.get("count");
-  const count = Math.min(Math.max(Number(countParam) || 10, 2), 50);
+  const count = Math.min(Math.max(Number(countParam) || 10, 2), 100);
 
   try {
     const draws = await fetchLastDraws(game as GameKey, count);

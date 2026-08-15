@@ -16,6 +16,7 @@ export const metadata: Metadata = {
   title: "loter.ia",
   description:
     "Análise inteligente das dezenas da Lotofácil, Mega-Sena e outros jogos nas últimas edições",
+  icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

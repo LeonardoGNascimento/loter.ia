@@ -99,10 +99,25 @@ export interface PalpitePadroes {
   soma: number;
 }
 
+export interface Combinacao {
+  dezenas: number[];
+  vezes: number;
+}
+
 export interface Analise {
   padroes: Padroes;
   sugestoes: Sugestao[];
   palpitePadroes: PalpitePadroes;
+  /** Duplas de dezenas que mais saíram juntas no período */
+  duplasQuentes: Combinacao[];
+  /** Trios de dezenas que mais saíram juntos no período */
+  triosQuentes: Combinacao[];
+}
+
+export interface FaixaProb {
+  descricao: string;
+  /** Chance de "1 em umEm" na aposta simples */
+  umEm: number;
 }
 
 export interface ProximoConcurso {
@@ -123,6 +138,8 @@ export interface GameStats {
   cidadesGanhadoras: CidadeGanhadora[];
   /** Local do último sorteio */
   localSorteio: string | null;
+  /** Probabilidades matemáticas da aposta simples, por faixa */
+  probabilidades: FaixaProb[];
   draws: Draw[];
   stats: NumberStat[];
   quentes: number[];
@@ -276,8 +293,84 @@ export async function fetchLastDraws(game: GameKey, count: number): Promise<Late
   for (let n = latest.concurso - 1; n > latest.concurso - count && n > 0; n--) {
     previousNumbers.push(n);
   }
-  const previous = await Promise.all(previousNumbers.map((n) => fetchConcurso(game, n)));
+  // em lotes de 25 para não estourar rate limit com períodos grandes (até 100)
+  const previous: LatestDraw[] = [];
+  for (let i = 0; i < previousNumbers.length; i += 25) {
+    const lote = previousNumbers.slice(i, i + 25);
+    previous.push(...(await Promise.all(lote.map((n) => fetchConcurso(game, n)))));
+  }
   return [latest, ...previous];
+}
+
+// ---- probabilidades matemáticas (hipergeométrica) ----
+
+/** aposta simples: quantas dezenas o apostador marca, quantas são sorteadas e faixas premiadas */
+const PROB_CONFIG: Record<GameKey, { marcadas: number; sorteadas: number; faixas: number[] }> = {
+  lotofacil: { marcadas: 15, sorteadas: 15, faixas: [15, 14, 13, 12, 11] },
+  megasena: { marcadas: 6, sorteadas: 6, faixas: [6, 5, 4] },
+  quina: { marcadas: 5, sorteadas: 5, faixas: [5, 4, 3, 2] },
+  lotomania: { marcadas: 50, sorteadas: 20, faixas: [20, 19, 18, 17, 16, 15, 0] },
+  duplasena: { marcadas: 6, sorteadas: 6, faixas: [6, 5, 4, 3] },
+  diadesorte: { marcadas: 7, sorteadas: 7, faixas: [7, 6, 5, 4] },
+  timemania: { marcadas: 10, sorteadas: 7, faixas: [7, 6, 5, 4, 3] },
+};
+
+function combinacoes(n: number, k: number): number {
+  if (k < 0 || k > n) return 0;
+  let resultado = 1;
+  for (let i = 0; i < k; i++) {
+    resultado = (resultado * (n - i)) / (i + 1);
+  }
+  return resultado;
+}
+
+export function computeProbabilidades(game: GameKey): FaixaProb[] {
+  const config = GAMES[game];
+  const prob = PROB_CONFIG[game];
+  const universo = config.max - config.min + 1;
+  const totais = combinacoes(universo, prob.sorteadas);
+
+  return prob.faixas.map((acertos) => {
+    // P(acertos) = C(marcadas, acertos) * C(universo - marcadas, sorteadas - acertos) / C(universo, sorteadas)
+    const favoraveis =
+      combinacoes(prob.marcadas, acertos) *
+      combinacoes(universo - prob.marcadas, prob.sorteadas - acertos);
+    return {
+      descricao: `${acertos} acerto${acertos === 1 ? "" : "s"}`,
+      umEm: Math.round(totais / favoraveis),
+    };
+  });
+}
+
+// ---- duplas e trios que mais saem juntos ----
+
+function topCombinacoes(draws: Draw[], tamanho: 2 | 3, limite: number): Combinacao[] {
+  const contagem = new Map<string, number>();
+  for (const draw of draws) {
+    const dezenas = [...draw.dezenas].sort((a, b) => a - b);
+    for (let i = 0; i < dezenas.length; i++) {
+      for (let j = i + 1; j < dezenas.length; j++) {
+        if (tamanho === 2) {
+          const chave = `${dezenas[i]}-${dezenas[j]}`;
+          contagem.set(chave, (contagem.get(chave) ?? 0) + 1);
+        } else {
+          for (let k = j + 1; k < dezenas.length; k++) {
+            const chave = `${dezenas[i]}-${dezenas[j]}-${dezenas[k]}`;
+            contagem.set(chave, (contagem.get(chave) ?? 0) + 1);
+          }
+        }
+      }
+    }
+  }
+  return [...contagem.entries()]
+    .map(([chave, vezes]) => ({ dezenas: chave.split("-").map(Number), vezes }))
+    .sort(
+      (a, b) =>
+        b.vezes - a.vezes ||
+        a.dezenas[0] - b.dezenas[0] ||
+        a.dezenas[1] - b.dezenas[1]
+    )
+    .slice(0, limite);
 }
 
 export function computeStats(game: GameKey, draws: LatestDraw[]): GameStats {
@@ -337,6 +430,7 @@ export function computeStats(game: GameKey, draws: LatestDraw[]): GameStats {
     premiacoes: draws[0].premiacoes ?? [],
     cidadesGanhadoras: draws[0].cidadesGanhadoras ?? [],
     localSorteio: draws[0].localSorteio ?? null,
+    probabilidades: computeProbabilidades(game),
     draws: drawsDetalhados,
     stats,
     quentes,
@@ -463,6 +557,8 @@ function computeAnalise(config: GameConfig, draws: Draw[], stats: NumberStat[]):
     padroes,
     sugestoes,
     palpitePadroes: gerarPalpitePadroes(config, draws, padroes, porScore),
+    duplasQuentes: topCombinacoes(draws, 2, 8),
+    triosQuentes: topCombinacoes(draws, 3, 8),
   };
 }
 
