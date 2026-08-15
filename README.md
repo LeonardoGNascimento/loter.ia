@@ -1,4 +1,4 @@
-# Análise de Loterias
+# loter.ia
 
 App full stack (Next.js 15) que mostra a frequência das dezenas da Lotofácil,
 Mega-Sena, Quina, Lotomania, Dupla Sena, Dia de Sorte e Timemania nos últimos
@@ -74,4 +74,5 @@ npm run dev
 - `POST /api/auth/logout` — encerra sessão
 - `/login` — tela de senha
 - `/` — dashboard (protegido por middleware)
+# loter.ia
 # loter.ia
