@@ -8,6 +8,14 @@ const COUNT_OPTIONS = [10, 15, 20, 30, 50, 100];
 // centro 3x3 do volante 5x5 da Lotofácil
 const MIOLO_LOTOFACIL = new Set([7, 8, 9, 12, 13, 14, 17, 18, 19]);
 type SortMode = "numero" | "frequencia";
+type Aba = "resumo" | "analise" | "palpites" | "conferir";
+
+const ABAS: [Aba, string][] = [
+  ["resumo", "📋 Resumo"],
+  ["analise", "📊 Análise"],
+  ["palpites", "🎯 Palpites"],
+  ["conferir", "✅ Conferir"],
+];
 
 /** Sorteios da Caixa acontecem por volta das 20h de Brasília (23h UTC) */
 function parseDataSorteio(data: string): Date | null {
@@ -57,6 +65,7 @@ export default function Dashboard() {
   const [error, setError] = useState<string | null>(null);
   const [dezenaSelecionada, setDezenaSelecionada] = useState<number | null>(null);
   const [picksCompartilhados, setPicksCompartilhados] = useState<number[] | null>(null);
+  const [aba, setAba] = useState<Aba>("resumo");
 
   // jogo compartilhado por link: /?g=lotofacil&d=01-03-05...
   useEffect(() => {
@@ -71,6 +80,7 @@ export default function Dashboard() {
     if (dezenas.length === 0) return;
     setGame(g as GameKey);
     setPicksCompartilhados([...new Set(dezenas)].sort((a, b) => a - b));
+    setAba("conferir");
     window.history.replaceState(null, "", "/");
   }, []);
 
@@ -279,6 +289,26 @@ export default function Dashboard() {
               </div>
             )}
 
+            {/* navegação por tarefa */}
+            <div className="mb-6 flex gap-1 overflow-x-auto rounded-2xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
+              {ABAS.map(([key, label]) => (
+                <button
+                  key={key}
+                  onClick={() => setAba(key)}
+                  className={`shrink-0 rounded-xl px-4 py-2 text-sm font-medium transition ${
+                    aba === key
+                      ? "text-white shadow"
+                      : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                  }`}
+                  style={aba === key ? { backgroundColor: config.color } : undefined}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {aba === "resumo" && (
+              <>
             {/* resumo */}
             <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
               <SummaryCard
@@ -306,7 +336,12 @@ export default function Dashboard() {
               />
             </div>
 
-            {/* análise e possíveis números */}
+              </>
+            )}
+
+            {aba === "palpites" && (
+              <>
+            {/* possíveis números */}
             <section className="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-1 flex items-center gap-2">
                 <h2 className="text-lg font-semibold">🎯 Possíveis números</h2>
@@ -394,8 +429,50 @@ export default function Dashboard() {
                   </div>
                 ))}
               </div>
+              {/* palpite pelos padrões */}
+                <div className="mt-4 rounded-xl border-2 p-4" style={{ borderColor: config.color }}>
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-semibold">🧬 Palpite pelos padrões dos sorteios</h3>
+                    <CopyButton dezenas={data.analise.palpitePadroes.dezenas} />
+                  </div>
+                  <p className="mb-3 text-xs text-zinc-400">
+                    Jogo montado imitando o comportamento das últimas {data.totalConcursos}{" "}
+                    edições: repetições do concurso anterior, proporção de pares e as
+                    dezenas de melhor score. Padrão passado não garante resultado.
+                  </p>
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {data.analise.palpitePadroes.dezenas.map((n) => (
+                      <span
+                        key={n}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold text-white tabular-nums"
+                        style={{ backgroundColor: config.color }}
+                      >
+                        {String(n).padStart(2, "0")}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
+                    <span>
+                      🔁 repete <strong>{data.analise.palpitePadroes.repetidasDoUltimo}</strong>{" "}
+                      do último (média {data.analise.padroes.mediaRepetidas})
+                    </span>
+                    <span>
+                      ⚖️ <strong>{data.analise.palpitePadroes.pares}</strong> pares (média{" "}
+                      {data.analise.padroes.mediaPares})
+                    </span>
+                    <span>
+                      ➕ soma <strong>{data.analise.palpitePadroes.soma}</strong> (média{" "}
+                      {data.analise.padroes.mediaSoma})
+                    </span>
+                  </div>
+                </div>
             </section>
 
+              </>
+            )}
+
+            {aba === "analise" && (
+              <>
             {/* grade de frequência */}
             <section className="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-4 flex items-center justify-between">
@@ -584,6 +661,11 @@ export default function Dashboard() {
               />
             </div>
 
+              </>
+            )}
+
+            {aba === "resumo" && (
+              <>
             {/* premiações do último concurso */}
             {data.premiacoes.length > 0 && (
               <section className="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
@@ -652,45 +734,6 @@ export default function Dashboard() {
                 Últimos resultados
               </h2>
 
-              {/* análise de padrões dos sorteios */}
-              <div className="border-b border-zinc-200 p-5 dark:border-zinc-800">
-                <div className="rounded-xl border-2 p-4" style={{ borderColor: config.color }}>
-                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-semibold">🧬 Palpite pelos padrões dos sorteios</h3>
-                    <CopyButton dezenas={data.analise.palpitePadroes.dezenas} />
-                  </div>
-                  <p className="mb-3 text-xs text-zinc-400">
-                    Jogo montado imitando o comportamento das últimas {data.totalConcursos}{" "}
-                    edições: repetições do concurso anterior, proporção de pares e as
-                    dezenas de melhor score. Padrão passado não garante resultado.
-                  </p>
-                  <div className="mb-3 flex flex-wrap gap-1.5">
-                    {data.analise.palpitePadroes.dezenas.map((n) => (
-                      <span
-                        key={n}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold text-white tabular-nums"
-                        style={{ backgroundColor: config.color }}
-                      >
-                        {String(n).padStart(2, "0")}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
-                    <span>
-                      🔁 repete <strong>{data.analise.palpitePadroes.repetidasDoUltimo}</strong>{" "}
-                      do último (média {data.analise.padroes.mediaRepetidas})
-                    </span>
-                    <span>
-                      ⚖️ <strong>{data.analise.palpitePadroes.pares}</strong> pares (média{" "}
-                      {data.analise.padroes.mediaPares})
-                    </span>
-                    <span>
-                      ➕ soma <strong>{data.analise.palpitePadroes.soma}</strong> (média{" "}
-                      {data.analise.padroes.mediaSoma})
-                    </span>
-                  </div>
-                </div>
-              </div>
               {/* mobile: cards */}
               <div className="space-y-3 p-4 md:hidden">
                 {data.draws.map((draw) => (
@@ -791,13 +834,18 @@ export default function Dashboard() {
               </div>
             </section>
 
+              </>
+            )}
+
             {/* conferidor / simulador */}
-            <Conferidor
-              key={game}
-              game={game}
-              draws={data.draws}
-              initialPicks={picksCompartilhados}
-            />
+            {aba === "conferir" && (
+              <Conferidor
+                key={game}
+                game={game}
+                draws={data.draws}
+                initialPicks={picksCompartilhados}
+              />
+            )}
 
             <p className="pb-8 text-center text-xs text-zinc-400">
               Sorteios são independentes: frequência passada não altera a chance real no
@@ -985,7 +1033,20 @@ function Conferidor({
 
   useEffect(() => {
     try {
-      setSalvos(JSON.parse(localStorage.getItem(storageKey) ?? "[]"));
+      const lidos = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+      // descarta entradas corrompidas/formato antigo para não quebrar a renderização
+      setSalvos(
+        Array.isArray(lidos)
+          ? lidos.filter(
+              (j): j is JogoSalvo =>
+                j != null &&
+                typeof j.id === "number" &&
+                Array.isArray(j.dezenas) &&
+                j.dezenas.length > 0 &&
+                j.dezenas.every((n: unknown) => typeof n === "number")
+            )
+          : []
+      );
     } catch {
       setSalvos([]);
     }
@@ -1015,13 +1076,21 @@ function Conferidor({
     if (picks.length === 0) return;
     const novos = [...salvos, { id: Date.now(), dezenas: picks }];
     setSalvos(novos);
-    localStorage.setItem(storageKey, JSON.stringify(novos));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(novos));
+    } catch {
+      // navegação privada / webview sem storage — jogo fica só na sessão
+    }
   }
 
   function excluir(id: number) {
     const novos = salvos.filter((j) => j.id !== id);
     setSalvos(novos);
-    localStorage.setItem(storageKey, JSON.stringify(novos));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(novos));
+    } catch {
+      // sem storage disponível — ignora
+    }
   }
 
   function acertos(dezenas: number[], draw: { dezenas: number[] }) {
@@ -1222,36 +1291,65 @@ function MonteCarlo({
   min: number;
   max: number;
 }) {
-  const resultado = useMemo(() => {
-    const SIMULACOES = 2000;
-    const universo: number[] = [];
-    for (let n = min; n <= max; n++) universo.push(n);
+  const [resultado, setResultado] = useState<{
+    minhaMedia: number;
+    mediaAleatoria: number;
+    percentil: number;
+  } | null>(null);
 
-    const mediaDe = (jogo: number[]) => {
-      let total = 0;
-      for (const d of draws) {
-        for (const n of jogo) if (d.dezenas.includes(n)) total++;
-      }
-      return total / draws.length;
-    };
+  // cálculo pesado adiado para depois do paint — dispositivos fracos travavam a aba
+  useEffect(() => {
+    setResultado(null);
+    const id = setTimeout(() => {
+      const SIMULACOES = 1000;
+      // presença por concurso indexada pela dezena: consulta O(1) em vez de includes()
+      const presencas = draws.map((d) => {
+        const arr = new Uint8Array(max + 1);
+        for (const n of d.dezenas) arr[n] = 1;
+        return arr;
+      });
 
-    const minhaMedia = mediaDe(dezenas);
-    const medias: number[] = [];
-    for (let s = 0; s < SIMULACOES; s++) {
-      // sorteia `dezenas.length` números sem repetição (Fisher-Yates parcial)
+      const mediaDe = (jogo: number[]) => {
+        let total = 0;
+        for (const presenca of presencas) {
+          for (const n of jogo) total += presenca[n];
+        }
+        return total / draws.length;
+      };
+
+      const universo: number[] = [];
+      for (let n = min; n <= max; n++) universo.push(n);
+
+      const minhaMedia = mediaDe(dezenas);
+      let abaixo = 0;
+      let somaMedias = 0;
       const pool = [...universo];
-      for (let i = 0; i < dezenas.length; i++) {
-        const j = i + Math.floor(Math.random() * (pool.length - i));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
+      for (let s = 0; s < SIMULACOES; s++) {
+        // Fisher-Yates parcial in-place: sorteia `dezenas.length` números sem repetição
+        for (let i = 0; i < dezenas.length; i++) {
+          const j = i + Math.floor(Math.random() * (pool.length - i));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        const media = mediaDe(pool.slice(0, dezenas.length));
+        somaMedias += media;
+        if (media < minhaMedia) abaixo++;
       }
-      medias.push(mediaDe(pool.slice(0, dezenas.length)));
-    }
-    medias.sort((a, b) => a - b);
-    const abaixo = medias.filter((m) => m < minhaMedia).length;
-    const percentil = Math.round((abaixo / SIMULACOES) * 100);
-    const mediaAleatoria = medias.reduce((a, b) => a + b, 0) / SIMULACOES;
-    return { minhaMedia, mediaAleatoria, percentil };
+      setResultado({
+        minhaMedia,
+        mediaAleatoria: somaMedias / SIMULACOES,
+        percentil: Math.round((abaixo / SIMULACOES) * 100),
+      });
+    }, 50);
+    return () => clearTimeout(id);
   }, [dezenas, draws, min, max]);
+
+  if (!resultado) {
+    return (
+      <div className="mt-3 rounded-lg bg-zinc-50 px-3 py-2.5 text-xs text-zinc-500 dark:bg-zinc-800/60">
+        🎲 Calculando contra o acaso…
+      </div>
+    );
+  }
 
   const leitura =
     resultado.percentil >= 95
@@ -1264,7 +1362,7 @@ function MonteCarlo({
     <div className="mt-3 rounded-lg bg-zinc-50 px-3 py-2.5 text-xs text-zinc-600 dark:bg-zinc-800/60 dark:text-zinc-300">
       🎲 <strong>Contra o acaso:</strong> seu jogo fez média de{" "}
       <strong className="tabular-nums">{resultado.minhaMedia.toFixed(1)}</strong> acertos;
-      2.000 jogos aleatórios do mesmo tamanho fizeram média de{" "}
+      1.000 jogos aleatórios do mesmo tamanho fizeram média de{" "}
       <strong className="tabular-nums">{resultado.mediaAleatoria.toFixed(1)}</strong> nos
       mesmos concursos. Seu jogo fica no percentil{" "}
       <strong className="tabular-nums">{resultado.percentil}</strong> — {leitura}.

@@ -28,6 +28,8 @@ const RELEASES: Release[] = [
       "Gráfico de tendência da dezena selecionada",
       "Período de análise ampliado para até 100 concursos",
       "Instale o loter.ia como app no celular (PWA)",
+      "Correção: conferir jogos não trava mais em celulares mais simples",
+      "Novo layout com abas: Resumo, Análise, Palpites e Conferir — tudo no seu lugar",
     ],
   },
   {
