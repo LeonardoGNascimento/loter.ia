@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      AUTH_SECRET: ${AUTH_SECRET:?defina AUTH_SECRET no .env}
+      APP_PASSWORD: ${APP_PASSWORD:?defina APP_PASSWORD no .env}

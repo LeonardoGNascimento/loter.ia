@@ -74,5 +74,3 @@ npm run dev
 - `POST /api/auth/logout` — encerra sessão
 - `/login` — tela de senha
 - `/` — dashboard (protegido por middleware)
-# loter.ia
-# loter.ia
