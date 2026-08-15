@@ -34,12 +34,30 @@ export interface Draw {
   concurso: number;
   data: string;
   dezenas: number[];
+  /** Time do Coração (Timemania) ou Mês da Sorte (Dia de Sorte) */
+  extra?: string | null;
   /** Quantidade de dezenas pares do concurso (calculado) */
   pares?: number;
   /** Soma das dezenas do concurso (calculado) */
   soma?: number;
   /** Dezenas repetidas em relação ao concurso anterior; null quando não há anterior no período */
   repetidasAnterior?: number | null;
+  /** Pares de dezenas consecutivas no concurso, ex. 24-25 (calculado) */
+  consecutivos?: number;
+  /** Dezenas na moldura do volante 5x5 — só Lotofácil (calculado) */
+  moldura?: number | null;
+}
+
+export interface Premiacao {
+  descricao: string;
+  ganhadores: number;
+  valorPremio: number;
+}
+
+export interface CidadeGanhadora {
+  municipio: string;
+  uf: string;
+  ganhadores: number;
 }
 
 export interface NumberStat {
@@ -67,6 +85,10 @@ export interface Padroes {
   somaUltimo: number;
   /** Média de dezenas repetidas em relação ao concurso anterior */
   mediaRepetidas: number;
+  /** Média de pares consecutivos (ex. 24-25) por concurso */
+  mediaConsecutivos: number;
+  /** Média de dezenas na moldura do volante 5x5 — null para jogos que não são Lotofácil */
+  mediaMoldura: number | null;
 }
 
 export interface PalpitePadroes {
@@ -95,6 +117,12 @@ export interface GameStats {
   totalConcursos: number;
   ultimoConcurso: number;
   proximo: ProximoConcurso | null;
+  /** Premiações por faixa do último concurso */
+  premiacoes: Premiacao[];
+  /** Cidades com ganhadores da faixa principal no último concurso */
+  cidadesGanhadoras: CidadeGanhadora[];
+  /** Local do último sorteio */
+  localSorteio: string | null;
   draws: Draw[];
   stats: NumberStat[];
   quentes: number[];
@@ -113,6 +141,15 @@ interface CaixaResponse {
   dataProximoConcurso?: string;
   valorEstimadoProximoConcurso?: number;
   acumulado?: boolean;
+  nomeTimeCoracaoMesSorte?: string | null;
+  localSorteio?: string;
+  nomeMunicipioUFSorteio?: string;
+  listaRateioPremio?: {
+    descricaoFaixa: string;
+    numeroDeGanhadores: number;
+    valorPremio: number;
+  }[];
+  listaMunicipioUFGanhadores?: { municipio: string; uf: string; ganhadores: number }[];
 }
 
 interface FallbackResponse {
@@ -122,10 +159,26 @@ interface FallbackResponse {
   dataProximoConcurso?: string;
   valorEstimadoProximoConcurso?: number;
   acumulou?: boolean;
+  timeCoracao?: string | null;
+  mesSorte?: string | null;
+  local?: string;
+  premiacoes?: { descricao: string; ganhadores: number; valorPremio: number }[];
+  localGanhadores?: { municipio: string; uf: string; ganhadores: number }[];
 }
 
-/** Draw do concurso mais recente carrega também os dados do próximo sorteio */
-type LatestDraw = Draw & { proximo?: ProximoConcurso };
+/** Draw do concurso mais recente carrega também dados do próximo sorteio e premiações */
+type LatestDraw = Draw & {
+  proximo?: ProximoConcurso;
+  premiacoes?: Premiacao[];
+  cidadesGanhadoras?: CidadeGanhadora[];
+  localSorteio?: string | null;
+};
+
+/** normaliza "BOTAFOGO         /SP" -> "BOTAFOGO /SP" */
+function limpaTexto(valor?: string | null): string | null {
+  const limpo = valor?.replace(/\s+/g, " ").trim();
+  return limpo || null;
+}
 
 async function fetchFromCaixa(game: GameKey, concurso?: number): Promise<LatestDraw> {
   const url = concurso ? `${CAIXA_API}/${game}/${concurso}` : `${CAIXA_API}/${game}`;
@@ -147,11 +200,25 @@ async function fetchFromCaixa(game: GameKey, concurso?: number): Promise<LatestD
     concurso: json.numero,
     data: json.dataApuracao,
     dezenas: json.listaDezenas.map(Number),
+    extra: limpaTexto(json.nomeTimeCoracaoMesSorte),
     proximo: {
       data: json.dataProximoConcurso ?? null,
       valorEstimado: json.valorEstimadoProximoConcurso ?? null,
       acumulado: json.acumulado ?? false,
     },
+    premiacoes: (json.listaRateioPremio ?? []).map((p) => ({
+      descricao: p.descricaoFaixa,
+      ganhadores: p.numeroDeGanhadores,
+      valorPremio: p.valorPremio,
+    })),
+    cidadesGanhadoras: (json.listaMunicipioUFGanhadores ?? []).map((c) => ({
+      municipio: c.municipio,
+      uf: c.uf,
+      ganhadores: c.ganhadores,
+    })),
+    localSorteio: limpaTexto(
+      [json.localSorteio, json.nomeMunicipioUFSorteio].filter(Boolean).join(" — ")
+    ),
   };
 }
 
@@ -171,11 +238,23 @@ async function fetchFromFallback(game: GameKey, concurso?: number): Promise<Late
     concurso: json.concurso,
     data: json.data,
     dezenas: json.dezenas.map(Number),
+    extra: limpaTexto(json.timeCoracao ?? json.mesSorte),
     proximo: {
       data: json.dataProximoConcurso ?? null,
       valorEstimado: json.valorEstimadoProximoConcurso ?? null,
       acumulado: json.acumulou ?? false,
     },
+    premiacoes: (json.premiacoes ?? []).map((p) => ({
+      descricao: p.descricao,
+      ganhadores: p.ganhadores,
+      valorPremio: p.valorPremio,
+    })),
+    cidadesGanhadoras: (json.localGanhadores ?? []).map((c) => ({
+      municipio: c.municipio,
+      uf: c.uf,
+      ganhadores: c.ganhadores,
+    })),
+    localSorteio: limpaTexto(json.local),
   };
 }
 
@@ -232,13 +311,17 @@ export function computeStats(game: GameKey, draws: LatestDraw[]): GameStats {
 
   const drawsDetalhados = draws.map((draw, index) => {
     const anterior = draws[index + 1];
+    // remove os campos que só valem para o último concurso (viram campos de topo do GameStats)
+    const { proximo: _p, premiacoes: _pr, cidadesGanhadoras: _c, localSorteio: _l, ...base } = draw;
     return {
-      ...draw,
+      ...base,
       pares: draw.dezenas.filter((n) => n % 2 === 0).length,
       soma: draw.dezenas.reduce((acc, n) => acc + n, 0),
       repetidasAnterior: anterior
         ? draw.dezenas.filter((n) => anterior.dezenas.includes(n)).length
         : null,
+      consecutivos: contaConsecutivos(draw.dezenas),
+      moldura: contaMoldura(game, draw.dezenas),
     };
   });
 
@@ -248,6 +331,9 @@ export function computeStats(game: GameKey, draws: LatestDraw[]): GameStats {
     totalConcursos: total,
     ultimoConcurso: draws[0].concurso,
     proximo: draws[0].proximo ?? null,
+    premiacoes: draws[0].premiacoes ?? [],
+    cidadesGanhadoras: draws[0].cidadesGanhadoras ?? [],
+    localSorteio: draws[0].localSorteio ?? null,
     draws: drawsDetalhados,
     stats,
     quentes,
@@ -256,15 +342,38 @@ export function computeStats(game: GameKey, draws: LatestDraw[]): GameStats {
   };
 }
 
-function computePadroes(draws: Draw[]): Padroes {
+/** Pares consecutivos no concurso (24-25 conta 1; 1-2-3 conta 2) */
+export function contaConsecutivos(dezenas: number[]): number {
+  const ordenadas = [...dezenas].sort((a, b) => a - b);
+  let count = 0;
+  for (let i = 0; i < ordenadas.length - 1; i++) {
+    if (ordenadas[i + 1] === ordenadas[i] + 1) count++;
+  }
+  return count;
+}
+
+// miolo do volante 5x5 da Lotofácil; moldura = as outras 16 dezenas
+const MIOLO_LOTOFACIL = new Set([7, 8, 9, 12, 13, 14, 17, 18, 19]);
+
+/** Dezenas na moldura do volante — só faz sentido na Lotofácil (5x5) */
+export function contaMoldura(game: GameKey, dezenas: number[]): number | null {
+  if (game !== "lotofacil") return null;
+  return dezenas.filter((n) => !MIOLO_LOTOFACIL.has(n)).length;
+}
+
+function computePadroes(game: GameKey, draws: Draw[]): Padroes {
   const total = draws.length;
   let somaPares = 0;
   let somaSomas = 0;
   let somaRepetidas = 0;
+  let somaConsecutivos = 0;
+  let somaMoldura = 0;
 
   draws.forEach((draw, index) => {
     somaPares += draw.dezenas.filter((n) => n % 2 === 0).length;
     somaSomas += draw.dezenas.reduce((acc, n) => acc + n, 0);
+    somaConsecutivos += contaConsecutivos(draw.dezenas);
+    somaMoldura += contaMoldura(game, draw.dezenas) ?? 0;
     // compara com o concurso anterior (draws está do mais novo para o mais antigo)
     const anterior = draws[index + 1];
     if (anterior) {
@@ -278,11 +387,14 @@ function computePadroes(draws: Draw[]): Padroes {
     somaUltimo: draws[0].dezenas.reduce((acc, n) => acc + n, 0),
     mediaRepetidas:
       total > 1 ? Number((somaRepetidas / (total - 1)).toFixed(1)) : 0,
+    mediaConsecutivos: Number((somaConsecutivos / total).toFixed(1)),
+    mediaMoldura:
+      game === "lotofacil" ? Number((somaMoldura / total).toFixed(1)) : null,
   };
 }
 
 function computeAnalise(config: GameConfig, draws: Draw[], stats: NumberStat[]): Analise {
-  const padroes = computePadroes(draws);
+  const padroes = computePadroes(config.key, draws);
   const maxFreq = Math.max(...stats.map((s) => s.frequencia), 1);
   const maxAtraso = Math.max(...stats.map((s) => s.atraso), 1);
 

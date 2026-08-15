@@ -15,6 +15,7 @@ export default function Dashboard() {
   const [data, setData] = useState<GameStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [dezenaSelecionada, setDezenaSelecionada] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -34,6 +35,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     load();
+    setDezenaSelecionada(null);
   }, [load]);
 
   async function handleLogout() {
@@ -81,6 +83,12 @@ export default function Dashboard() {
             <p className="text-xs text-zinc-500">Dados oficiais da Caixa</p>
           </div>
           <div className="ml-auto flex items-center gap-3">
+            <a
+              href="/novidades"
+              className="text-sm text-zinc-500 transition hover:text-zinc-800 dark:hover:text-zinc-200"
+            >
+              ✨ Novidades
+            </a>
             <button
               onClick={handleLogout}
               className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -265,6 +273,18 @@ export default function Dashboard() {
                   hint="média por concurso"
                 />
                 <PatternChip
+                  label="Consecutivas"
+                  value={`${data.analise.padroes.mediaConsecutivos}`}
+                  hint="pares em sequência (ex. 24-25)"
+                />
+                {data.analise.padroes.mediaMoldura != null && (
+                  <PatternChip
+                    label="Moldura"
+                    value={`${data.analise.padroes.mediaMoldura}`}
+                    hint="dezenas na borda do volante"
+                  />
+                )}
+                <PatternChip
                   label="Período"
                   value={`${data.totalConcursos}`}
                   hint="edições analisadas"
@@ -292,7 +312,16 @@ export default function Dashboard() {
                   return (
                     <div
                       key={s.numero}
-                      className="relative overflow-hidden rounded-xl border border-zinc-200 p-2 text-center transition hover:scale-[1.04] dark:border-zinc-800"
+                      onClick={() =>
+                        setDezenaSelecionada(
+                          dezenaSelecionada === s.numero ? null : s.numero
+                        )
+                      }
+                      className={`relative cursor-pointer overflow-hidden rounded-xl border p-2 text-center transition hover:scale-[1.04] ${
+                        dezenaSelecionada === s.numero
+                          ? "border-zinc-900 ring-2 ring-zinc-900/30 dark:border-zinc-100 dark:ring-zinc-100/30"
+                          : "border-zinc-200 dark:border-zinc-800"
+                      }`}
                       style={{
                         backgroundColor: `color-mix(in srgb, ${config.color} ${Math.round(
                           intensity * 40
@@ -320,6 +349,64 @@ export default function Dashboard() {
                   );
                 })}
               </div>
+
+              {/* evolução da dezena selecionada */}
+              {dezenaSelecionada != null && (
+                <div className="mt-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+                  {(() => {
+                    const stat = data.stats.find((s) => s.numero === dezenaSelecionada)!;
+                    const cronologicos = [...data.draws].reverse(); // antigo -> recente
+                    return (
+                      <>
+                        <div className="mb-3 flex flex-wrap items-center gap-3">
+                          <span
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold text-white tabular-nums"
+                            style={{ backgroundColor: config.color }}
+                          >
+                            {String(dezenaSelecionada).padStart(2, "0")}
+                          </span>
+                          <span className="text-sm text-zinc-500">
+                            saiu <strong>{stat.frequencia}x</strong> ({stat.percentual}%) ·
+                            atraso <strong>{stat.atraso}</strong>
+                          </span>
+                          <button
+                            onClick={() => setDezenaSelecionada(null)}
+                            className="ml-auto text-xs text-zinc-400 underline"
+                          >
+                            fechar
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap items-end gap-1">
+                          {cronologicos.map((draw) => {
+                            const saiu = draw.dezenas.includes(dezenaSelecionada);
+                            return (
+                              <div key={draw.concurso} className="flex flex-col items-center gap-1">
+                                <div
+                                  title={`#${draw.concurso} (${draw.data}): ${saiu ? "saiu" : "não saiu"}`}
+                                  className="h-8 w-5 rounded"
+                                  style={{
+                                    backgroundColor: saiu ? config.color : undefined,
+                                  }}
+                                >
+                                  {!saiu && (
+                                    <div className="h-full w-full rounded bg-zinc-200 dark:bg-zinc-800" />
+                                  )}
+                                </div>
+                                <span className="text-[9px] tabular-nums text-zinc-400">
+                                  {String(draw.concurso).slice(-2)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <p className="mt-2 text-[11px] text-zinc-400">
+                          Linha do tempo do mais antigo (esquerda) ao mais recente (direita).
+                        </p>
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
             </section>
 
             {/* quentes / frias */}
@@ -336,6 +423,68 @@ export default function Dashboard() {
                 pillClass="bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
               />
             </div>
+
+            {/* premiações do último concurso */}
+            {data.premiacoes.length > 0 && (
+              <section className="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="text-lg font-semibold">
+                    🏆 Premiação do concurso #{data.ultimoConcurso}
+                  </h2>
+                  {data.localSorteio && (
+                    <span className="text-xs text-zinc-400">
+                      Sorteado em: {data.localSorteio}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="text-left text-zinc-500">
+                      <tr>
+                        <th className="py-1.5 pr-4 font-medium">Faixa</th>
+                        <th className="py-1.5 pr-4 font-medium">Ganhadores</th>
+                        <th className="py-1.5 font-medium">Prêmio</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.premiacoes.map((p) => (
+                        <tr
+                          key={p.descricao}
+                          className="border-t border-zinc-100 dark:border-zinc-800"
+                        >
+                          <td className="py-1.5 pr-4">{p.descricao}</td>
+                          <td className="py-1.5 pr-4 tabular-nums">
+                            {p.ganhadores === 0 ? (
+                              <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                Acumulou
+                              </span>
+                            ) : (
+                              p.ganhadores.toLocaleString("pt-BR")
+                            )}
+                          </td>
+                          <td className="py-1.5 tabular-nums">
+                            {p.valorPremio > 0
+                              ? p.valorPremio.toLocaleString("pt-BR", {
+                                  style: "currency",
+                                  currency: "BRL",
+                                })
+                              : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {data.cidadesGanhadoras.length > 0 && (
+                  <p className="mt-3 text-xs text-zinc-500">
+                    🎉 Ganhadores da faixa principal:{" "}
+                    {data.cidadesGanhadoras
+                      .map((c) => `${c.municipio}/${c.uf} (${c.ganhadores})`)
+                      .join(", ")}
+                  </p>
+                )}
+              </section>
+            )}
 
             {/* últimos resultados */}
             <section className="mb-6 rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -389,6 +538,11 @@ export default function Dashboard() {
                       <th className="px-5 py-2.5 font-medium">Concurso</th>
                       <th className="px-3 py-2.5 font-medium">Data</th>
                       <th className="px-3 py-2.5 font-medium">Dezenas</th>
+                      {data.draws.some((d) => d.extra) && (
+                        <th className="px-3 py-2.5 font-medium">
+                          {game === "timemania" ? "Time do Coração" : "Mês da Sorte"}
+                        </th>
+                      )}
                       <th className="px-3 py-2.5 font-medium">Padrões</th>
                     </tr>
                   </thead>
@@ -417,11 +571,20 @@ export default function Dashboard() {
                             ))}
                           </div>
                         </td>
+                        {data.draws.some((d) => d.extra) && (
+                          <td className="whitespace-nowrap px-3 py-2.5 text-xs text-zinc-500">
+                            {draw.extra ?? "—"}
+                          </td>
+                        )}
                         <td className="whitespace-nowrap px-3 py-2.5 text-xs tabular-nums text-zinc-500">
                           {draw.pares} pares · soma {draw.soma}
                           {draw.repetidasAnterior != null && (
                             <> · repete {draw.repetidasAnterior}</>
                           )}
+                          {draw.consecutivos != null && draw.consecutivos > 0 && (
+                            <> · {draw.consecutivos} seq</>
+                          )}
+                          {draw.moldura != null && <> · moldura {draw.moldura}</>}
                         </td>
                       </tr>
                     ))}
@@ -429,6 +592,9 @@ export default function Dashboard() {
                 </table>
               </div>
             </section>
+
+            {/* conferidor / simulador */}
+            <Conferidor key={game} game={game} draws={data.draws} />
 
             <p className="pb-8 text-center text-xs text-zinc-400">
               Sorteios são independentes: frequência passada não altera a chance real no
@@ -438,6 +604,219 @@ export default function Dashboard() {
         )}
       </main>
     </div>
+  );
+}
+
+interface JogoSalvo {
+  id: number;
+  dezenas: number[];
+}
+
+function Conferidor({ game, draws }: { game: GameKey; draws: GameStats["draws"] }) {
+  const config = GAMES[game];
+  const storageKey = `loteria.jogos.${game}`;
+  const [picks, setPicks] = useState<number[]>([]);
+  const [conferido, setConferido] = useState<number[] | null>(null);
+  const [salvos, setSalvos] = useState<JogoSalvo[]>([]);
+
+  useEffect(() => {
+    try {
+      setSalvos(JSON.parse(localStorage.getItem(storageKey) ?? "[]"));
+    } catch {
+      setSalvos([]);
+    }
+  }, [storageKey]);
+
+  function toggle(n: number) {
+    setConferido(null);
+    setPicks((prev) =>
+      prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n].sort((a, b) => a - b)
+    );
+  }
+
+  function salvar() {
+    if (picks.length === 0) return;
+    const novos = [...salvos, { id: Date.now(), dezenas: picks }];
+    setSalvos(novos);
+    localStorage.setItem(storageKey, JSON.stringify(novos));
+  }
+
+  function excluir(id: number) {
+    const novos = salvos.filter((j) => j.id !== id);
+    setSalvos(novos);
+    localStorage.setItem(storageKey, JSON.stringify(novos));
+  }
+
+  function acertos(dezenas: number[], draw: { dezenas: number[] }) {
+    return dezenas.filter((n) => draw.dezenas.includes(n)).length;
+  }
+
+  function resumo(dezenas: number[]) {
+    const porConcurso = draws.map((d) => acertos(dezenas, d));
+    const melhor = Math.max(...porConcurso);
+    const dist = new Map<number, number>();
+    porConcurso.forEach((a) => dist.set(a, (dist.get(a) ?? 0) + 1));
+    return { porConcurso, melhor, dist };
+  }
+
+  const numeros: number[] = [];
+  for (let n = config.min; n <= config.max; n++) numeros.push(n);
+
+  return (
+    <section className="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+      <h2 className="mb-1 text-lg font-semibold">✅ Conferidor & simulador</h2>
+      <p className="mb-4 text-xs text-zinc-400">
+        Marque suas dezenas e veja quantos pontos esse jogo teria feito em cada um dos
+        últimos {draws.length} concursos. Salve jogos para conferir sempre que entrar
+        (ficam só neste navegador).
+      </p>
+
+      <div className="mb-3 grid grid-cols-10 gap-1.5 sm:grid-cols-10 md:grid-cols-15 lg:grid-cols-20">
+        {numeros.map((n) => {
+          const marcado = picks.includes(n);
+          return (
+            <button
+              key={n}
+              onClick={() => toggle(n)}
+              className={`flex h-9 items-center justify-center rounded-lg border text-sm font-bold tabular-nums transition ${
+                marcado
+                  ? "border-transparent text-white"
+                  : "border-zinc-200 text-zinc-600 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-300"
+              }`}
+              style={marcado ? { backgroundColor: config.color } : undefined}
+            >
+              {String(n).padStart(2, "0")}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="text-sm text-zinc-500">
+          {picks.length} marcada{picks.length === 1 ? "" : "s"}
+          {picks.length > 0 && picks.length < config.drawn && (
+            <> — o sorteio tem {config.drawn}</>
+          )}
+        </span>
+        <div className="ml-auto flex gap-2">
+          <button
+            onClick={() => {
+              setPicks([]);
+              setConferido(null);
+            }}
+            disabled={picks.length === 0}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          >
+            Limpar
+          </button>
+          <button
+            onClick={salvar}
+            disabled={picks.length === 0}
+            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          >
+            💾 Salvar jogo
+          </button>
+          <button
+            onClick={() => setConferido(picks)}
+            disabled={picks.length === 0}
+            className="rounded-lg px-4 py-1.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
+            style={{ backgroundColor: config.color }}
+          >
+            Conferir
+          </button>
+        </div>
+      </div>
+
+      {conferido && conferido.length > 0 && (
+        <div className="mb-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+          {(() => {
+            const r = resumo(conferido);
+            return (
+              <>
+                <p className="mb-2 text-sm">
+                  Melhor resultado: <strong>{r.melhor} acerto{r.melhor === 1 ? "" : "s"}</strong>{" "}
+                  nos últimos {draws.length} concursos
+                </p>
+                <div className="mb-3 flex flex-wrap gap-2 text-xs text-zinc-500">
+                  {[...r.dist.entries()]
+                    .sort((a, b) => b[0] - a[0])
+                    .map(([hits, vezes]) => (
+                      <span
+                        key={hits}
+                        className="rounded-full bg-zinc-100 px-2.5 py-1 tabular-nums dark:bg-zinc-800"
+                      >
+                        {hits} acertos × {vezes} concurso{vezes === 1 ? "" : "s"}
+                      </span>
+                    ))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {draws.map((d, i) => (
+                    <span
+                      key={d.concurso}
+                      title={`#${d.concurso} (${d.data})`}
+                      className="rounded-md border border-zinc-200 px-2 py-1 text-xs tabular-nums text-zinc-500 dark:border-zinc-800"
+                    >
+                      #{d.concurso}: <strong>{r.porConcurso[i]}</strong>
+                    </span>
+                  ))}
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      )}
+
+      {salvos.length > 0 && (
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-zinc-600 dark:text-zinc-300">
+            Jogos salvos ({salvos.length})
+          </h3>
+          <div className="space-y-2">
+            {salvos.map((jogo) => {
+              const r = resumo(jogo.dezenas);
+              return (
+                <div
+                  key={jogo.id}
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
+                >
+                  <div className="flex flex-wrap gap-1">
+                    {jogo.dezenas.map((n) => (
+                      <span
+                        key={n}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white tabular-nums"
+                        style={{ backgroundColor: config.color }}
+                      >
+                        {String(n).padStart(2, "0")}
+                      </span>
+                    ))}
+                  </div>
+                  <span className="text-xs text-zinc-500">
+                    melhor: <strong>{r.melhor}</strong> acertos
+                  </span>
+                  <div className="ml-auto flex gap-2">
+                    <button
+                      onClick={() => {
+                        setPicks(jogo.dezenas);
+                        setConferido(jogo.dezenas);
+                      }}
+                      className="text-xs text-zinc-500 underline"
+                    >
+                      conferir
+                    </button>
+                    <button
+                      onClick={() => excluir(jogo.id)}
+                      className="text-xs text-red-500 underline"
+                    >
+                      excluir
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
