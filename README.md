@@ -1,36 +1,77 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Análise de Loterias
 
-## Getting Started
+App full stack (Next.js 15) que mostra a frequência das dezenas da Lotofácil,
+Mega-Sena, Quina, Lotomania, Dupla Sena, Dia de Sorte e Timemania nos últimos
+concursos, com dados oficiais da API da Caixa. Acesso protegido por uma senha
+única compartilhada (quem tem a senha, entra).
 
-First, run the development server:
+> Sorteios são independentes: frequência passada não altera a chance real de
+> nenhuma dezena. Use como curiosidade estatística.
+
+## Deploy na VPS (Docker)
+
+Pré-requisito: Docker + Docker Compose na VPS.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# 1. copie o projeto para a VPS (git clone ou scp)
+
+# 2. crie o .env a partir do exemplo
+cp .env.example .env
+
+# 3. edite o .env:
+#    AUTH_SECRET   -> gere com: openssl rand -hex 32
+#    APP_PASSWORD  -> a senha que você vai passar para as pessoas
+#    APP_PORT      -> porta pública (opcional, default 3000)
+nano .env
+
+# 4. suba
+docker compose up -d --build
+
+# logs
+docker compose logs -f app
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+O app fica em `http://SEU_IP:3000` (ou `APP_PORT`). Sem banco de dados — não há
+nada para persistir: resultados vêm da API da Caixa com cache e o acesso é por
+senha única.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Para expor com HTTPS, coloque um reverse proxy (nginx/caddy/traefik) na frente
+apontando para `APP_PORT`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Atualizar versão
 
-## Learn More
+```bash
+git pull
+docker compose up -d --build
+```
 
-To learn more about Next.js, take a look at the following resources:
+### Trocar a senha de acesso
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Edite `APP_PASSWORD` no `.env` e rode `docker compose up -d`. Sessões antigas
+continuam válidas até expirarem (7 dias); para derrubar todo mundo na hora,
+troque também o `AUTH_SECRET`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Variáveis de ambiente
 
-## Deploy on Vercel
+| Variável | Obrigatória | Descrição |
+| --- | --- | --- |
+| `AUTH_SECRET` | sim | Segredo dos tokens de sessão (JWT) |
+| `APP_PASSWORD` | sim | Senha única de acesso ao app |
+| `APP_PORT` | não | Porta pública do app (default `3000`) |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Desenvolvimento local
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm install
+# .env.local com AUTH_SECRET e APP_PASSWORD
+npm run dev
+```
+
+## Rotas
+
+- `GET /api/stats/{jogo}?count=10` — frequência, %, atraso por dezena (auth obrigatória)
+- `POST /api/auth/login` — envia `{ "password": "..." }`, cria sessão
+- `POST /api/auth/logout` — encerra sessão
+- `/login` — tela de senha
+- `/` — dashboard (protegido por middleware)
+# loter.ia
