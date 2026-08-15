@@ -28,4 +28,9 @@ COPY --from=build /app/public ./public
 
 USER nextjs
 EXPOSE 3000
+
+# healthcheck usado pelo Dokploy/Docker para saber se o app subiu
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/" || exit 1
+
 CMD ["node", "server.js"]

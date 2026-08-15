@@ -14,7 +14,8 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (session) {
+  // "/" é público: a página decide entre landing e dashboard
+  if (session || pathname === "/") {
     return NextResponse.next();
   }
 

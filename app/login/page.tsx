@@ -31,23 +31,13 @@ export default function LoginPage() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-zinc-50 px-4 dark:bg-zinc-950">
-      {/* fundo decorativo */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(600px circle at 15% 20%, rgba(147,9,137,0.18), transparent 60%), radial-gradient(700px circle at 85% 80%, rgba(32,152,105,0.16), transparent 60%)",
-        }}
-      />
-
       <div className="relative w-full max-w-md">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-3xl shadow-lg shadow-violet-600/25">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-600 text-3xl shadow-lg shadow-violet-600/25">
             🍀
           </div>
           <h1 className="text-2xl font-bold tracking-tight">
-            loter<span className="bg-gradient-to-r from-violet-500 to-fuchsia-500 bg-clip-text text-transparent">.ia</span>
+            loter<span className="text-violet-400">.ia</span>
           </h1>
           <p className="mt-1 text-sm text-zinc-500">
             Análise das dezenas com dados oficiais da Caixa
@@ -85,7 +75,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110 disabled:opacity-60"
+              className="w-full rounded-xl bg-violet-600 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110 disabled:opacity-60"
             >
               {submitting ? "Aguarde…" : "Entrar"}
             </button>

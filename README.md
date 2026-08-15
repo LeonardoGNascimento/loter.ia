@@ -8,7 +8,21 @@ concursos, com dados oficiais da API da Caixa. Acesso protegido por uma senha
 > Sorteios são independentes: frequência passada não altera a chance real de
 > nenhuma dezena. Use como curiosidade estatística.
 
-## Deploy na VPS (Docker)
+## Deploy com Dokploy
+
+1. No Dokploy, crie uma **Application** (não Compose) e aponte para o repositório
+   (GitHub/Git). Branch: `main`.
+2. Em **Build Type**, escolha **Dockerfile** (caminho padrão `./Dockerfile`).
+3. Em **Environment**, adicione:
+   - `AUTH_SECRET` — gere com `openssl rand -hex 32`
+   - `APP_PASSWORD` — a senha de acesso
+4. Em **Domains**, adicione seu domínio apontando para a porta **3000**
+   (HTTPS automático via Let's Encrypt).
+5. Deploy. O healthcheck do Dockerfile avisa o Dokploy quando o app está no ar.
+
+Não precisa de banco nem volume — o app é stateless.
+
+## Deploy na VPS (Docker manual)
 
 Pré-requisito: Docker + Docker Compose na VPS.
 
