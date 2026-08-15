@@ -166,7 +166,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main className="mx-auto max-w-6xl px-4 pt-6 pb-28 md:pb-6">
         {/* seleção de jogo */}
         <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
           {Object.values(GAMES).map((g) => (
@@ -289,8 +289,8 @@ export default function Dashboard() {
               </div>
             )}
 
-            {/* navegação por tarefa */}
-            <div className="mb-6 flex gap-1 overflow-x-auto rounded-2xl border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
+            {/* navegação por tarefa (desktop) */}
+            <div className="mb-6 hidden gap-1 overflow-x-auto rounded-2xl border border-zinc-200 bg-white p-1 md:flex dark:border-zinc-800 dark:bg-zinc-900">
               {ABAS.map(([key, label]) => (
                 <button
                   key={key}
@@ -844,6 +844,7 @@ export default function Dashboard() {
                 game={game}
                 draws={data.draws}
                 initialPicks={picksCompartilhados}
+                faixasPremiadas={data.probabilidades.map((p) => parseInt(p.descricao, 10))}
               />
             )}
 
@@ -854,6 +855,47 @@ export default function Dashboard() {
           </>
         )}
       </main>
+
+      {/* navbar mobile fixa embaixo */}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200 bg-white/95 backdrop-blur md:hidden dark:border-zinc-800 dark:bg-zinc-950/95"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="grid grid-cols-4">
+          {ABAS.map(([key, label]) => {
+            const [emoji, ...resto] = label.split(" ");
+            const ativa = aba === key;
+            return (
+              <button
+                key={key}
+                onClick={() => {
+                  setAba(key);
+                  window.scrollTo({ top: 0 });
+                }}
+                aria-current={ativa ? "page" : undefined}
+                className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition ${
+                  ativa ? "" : "text-zinc-400"
+                }`}
+                style={ativa ? { color: config.color } : undefined}
+              >
+                <span
+                  className={`flex h-7 w-14 items-center justify-center rounded-full text-base transition ${
+                    ativa ? "" : ""
+                  }`}
+                  style={
+                    ativa
+                      ? { backgroundColor: `color-mix(in srgb, ${config.color} 15%, transparent)` }
+                      : undefined
+                  }
+                >
+                  {emoji}
+                </span>
+                {resto.join(" ")}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }
@@ -1019,10 +1061,13 @@ function Conferidor({
   game,
   draws,
   initialPicks,
+  faixasPremiadas,
 }: {
   game: GameKey;
   draws: GameStats["draws"];
   initialPicks?: number[] | null;
+  /** Quantidades de acertos que pagam prêmio neste jogo (ex. Lotofácil: 11..15) */
+  faixasPremiadas: number[];
 }) {
   const config = GAMES[game];
   const storageKey = `loteria.jogos.${game}`;
@@ -1138,11 +1183,22 @@ function Conferidor({
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="text-sm text-zinc-500">
-          {picks.length} marcada{picks.length === 1 ? "" : "s"}
-          {picks.length > 0 && picks.length < config.drawn && (
-            <> — o sorteio tem {config.drawn}</>
-          )}
+        <span className="flex items-center gap-2 text-sm text-zinc-500">
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
+              picks.length >= config.drawn
+                ? "text-white"
+                : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800"
+            }`}
+            style={picks.length >= config.drawn ? { backgroundColor: config.color } : undefined}
+          >
+            {picks.length}/{config.drawn}
+          </span>
+          {picks.length === 0
+            ? "toque nos números para montar seu jogo"
+            : picks.length < config.drawn
+              ? `faltam ${config.drawn - picks.length} para a aposta oficial`
+              : "jogo completo — pode conferir"}
         </span>
         <div className="ml-auto flex gap-2">
           <button
@@ -1181,44 +1237,155 @@ function Conferidor({
       </div>
 
       {conferido && conferido.length > 0 && (
-        <div className="mb-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+        <div
+          className="mb-4 overflow-hidden rounded-2xl border-2 bg-white dark:bg-zinc-900"
+          style={{ borderColor: config.color }}
+        >
           {(() => {
             const r = resumo(conferido);
+            const premiadas = new Set(faixasPremiadas);
+            const concursosPremiados = r.porConcurso.filter((a) => premiadas.has(a)).length;
+            const faixasPositivas = faixasPremiadas.filter((f) => f > 0);
+            const menorFaixa = Math.min(...faixasPositivas);
+            const pagaZero = premiadas.has(0);
+            const media = r.porConcurso.reduce((a, b) => a + b, 0) / r.porConcurso.length;
+            const maxVezes = Math.max(...r.dist.values());
+
             return (
               <>
-                <p className="mb-2 text-sm">
-                  Melhor resultado: <strong>{r.melhor} acerto{r.melhor === 1 ? "" : "s"}</strong>{" "}
-                  nos últimos {draws.length} concursos
-                </p>
-                <div className="mb-3 flex flex-wrap gap-2 text-xs text-zinc-500">
-                  {[...r.dist.entries()]
-                    .sort((a, b) => b[0] - a[0])
-                    .map(([hits, vezes]) => (
-                      <span
-                        key={hits}
-                        className="rounded-full bg-zinc-100 px-2.5 py-1 tabular-nums dark:bg-zinc-800"
+                {/* cabeçalho */}
+                <div className="px-4 py-3 text-white" style={{ backgroundColor: config.color }}>
+                  <h3 className="font-semibold">Resultado do seu jogo</h3>
+                  <p className="text-xs opacity-90">
+                    {conferido.length} dezenas conferidas contra os últimos {draws.length}{" "}
+                    concursos da {config.label}
+                  </p>
+                </div>
+
+                <div className="p-4">
+                  {/* números principais */}
+                  <div className="mb-4 grid grid-cols-3 gap-3">
+                    <div className="rounded-xl bg-zinc-50 p-3 text-center dark:bg-zinc-800/60">
+                      <p className="text-2xl font-bold tabular-nums">{r.melhor}</p>
+                      <p className="text-[11px] text-zinc-500">
+                        melhor resultado
+                        <br />
+                        (acertos em 1 concurso)
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-zinc-50 p-3 text-center dark:bg-zinc-800/60">
+                      <p
+                        className="text-2xl font-bold tabular-nums"
+                        style={concursosPremiados > 0 ? { color: config.color } : undefined}
                       >
-                        {hits} acertos × {vezes} concurso{vezes === 1 ? "" : "s"}
-                      </span>
-                    ))}
+                        {concursosPremiados}
+                        <span className="text-sm font-normal text-zinc-400">
+                          /{draws.length}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-zinc-500">
+                        concursos em que
+                        <br />
+                        seria premiado 💰
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-zinc-50 p-3 text-center dark:bg-zinc-800/60">
+                      <p className="text-2xl font-bold tabular-nums">{media.toFixed(1)}</p>
+                      <p className="text-[11px] text-zinc-500">
+                        média de acertos
+                        <br />
+                        por concurso
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="mb-4 text-xs text-zinc-500">
+                    ℹ️ Na {config.label}, ganha prêmio quem faz{" "}
+                    <strong>{menorFaixa} ou mais acertos</strong>
+                    {pagaZero && (
+                      <>
+                        {" "}
+                        (e <strong>0 acertos</strong> também paga)
+                      </>
+                    )}
+                    .
+                    {conferido.length < config.drawn && (
+                      <>
+                        {" "}
+                        Seu jogo tem menos dezenas que a aposta oficial ({config.drawn}),
+                        então serve como referência.
+                      </>
+                    )}
+                  </p>
+
+                  {/* distribuição com barras */}
+                  <div className="mb-4">
+                    <h4 className="mb-2 text-sm font-semibold">
+                      Quantas vezes você fez cada pontuação
+                    </h4>
+                    <div className="space-y-1.5">
+                      {[...r.dist.entries()]
+                        .sort((a, b) => b[0] - a[0])
+                        .map(([hits, vezes]) => {
+                          const premiado = premiadas.has(hits);
+                          return (
+                            <div key={hits} className="flex items-center gap-2 text-xs">
+                              <span className="w-20 shrink-0 tabular-nums text-zinc-600 dark:text-zinc-300">
+                                {hits} acerto{hits === 1 ? "" : "s"}
+                              </span>
+                              <div className="h-4 flex-1 overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800">
+                                <div
+                                  className="h-full rounded"
+                                  style={{
+                                    width: `${(vezes / maxVezes) * 100}%`,
+                                    backgroundColor: premiado ? config.color : "#a1a1aa",
+                                  }}
+                                />
+                              </div>
+                              <span className="w-24 shrink-0 tabular-nums text-zinc-500">
+                                {vezes}x {premiado && "💰"}
+                              </span>
+                            </div>
+                          );
+                        })}
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-zinc-400">
+                      Barras coloridas = pontuação que paga prêmio.
+                    </p>
+                  </div>
+
+                  {/* concurso a concurso */}
+                  <div className="mb-1">
+                    <h4 className="mb-2 text-sm font-semibold">Concurso a concurso</h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {draws.map((d, i) => {
+                        const premiado = premiadas.has(r.porConcurso[i]);
+                        return (
+                          <span
+                            key={d.concurso}
+                            title={`#${d.concurso} (${d.data}): ${r.porConcurso[i]} acertos${premiado ? " — premiado!" : ""}`}
+                            className={`rounded-md px-2 py-1 text-xs tabular-nums ${
+                              premiado
+                                ? "font-semibold text-white"
+                                : "border border-zinc-200 text-zinc-500 dark:border-zinc-800"
+                            }`}
+                            style={premiado ? { backgroundColor: config.color } : undefined}
+                          >
+                            #{d.concurso}: {r.porConcurso[i]}
+                            {premiado && " 💰"}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <MonteCarlo
+                    dezenas={conferido}
+                    draws={draws}
+                    min={config.min}
+                    max={config.max}
+                  />
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {draws.map((d, i) => (
-                    <span
-                      key={d.concurso}
-                      title={`#${d.concurso} (${d.data})`}
-                      className="rounded-md border border-zinc-200 px-2 py-1 text-xs tabular-nums text-zinc-500 dark:border-zinc-800"
-                    >
-                      #{d.concurso}: <strong>{r.porConcurso[i]}</strong>
-                    </span>
-                  ))}
-                </div>
-                <MonteCarlo
-                  dezenas={conferido}
-                  draws={draws}
-                  min={config.min}
-                  max={config.max}
-                />
               </>
             );
           })()}
@@ -1233,6 +1400,9 @@ function Conferidor({
           <div className="space-y-2">
             {salvos.map((jogo) => {
               const r = resumo(jogo.dezenas);
+              const premiadoVezes = r.porConcurso.filter((a) =>
+                faixasPremiadas.includes(a)
+              ).length;
               return (
                 <div
                   key={jogo.id}
@@ -1251,6 +1421,12 @@ function Conferidor({
                   </div>
                   <span className="text-xs text-zinc-500">
                     melhor: <strong>{r.melhor}</strong> acertos
+                    {premiadoVezes > 0 && (
+                      <>
+                        {" "}
+                        · <strong style={{ color: config.color }}>💰 {premiadoVezes}x premiado</strong>
+                      </>
+                    )}
                   </span>
                   <div className="ml-auto flex gap-2">
                     <button
@@ -1359,13 +1535,18 @@ function MonteCarlo({
         : "dentro do esperado por sorte";
 
   return (
-    <div className="mt-3 rounded-lg bg-zinc-50 px-3 py-2.5 text-xs text-zinc-600 dark:bg-zinc-800/60 dark:text-zinc-300">
-      🎲 <strong>Contra o acaso:</strong> seu jogo fez média de{" "}
-      <strong className="tabular-nums">{resultado.minhaMedia.toFixed(1)}</strong> acertos;
-      1.000 jogos aleatórios do mesmo tamanho fizeram média de{" "}
-      <strong className="tabular-nums">{resultado.mediaAleatoria.toFixed(1)}</strong> nos
-      mesmos concursos. Seu jogo fica no percentil{" "}
-      <strong className="tabular-nums">{resultado.percentil}</strong> — {leitura}.
+    <div className="mt-4 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800/60">
+      <h4 className="mb-1 text-sm font-semibold">🎲 E se fosse na sorte?</h4>
+      <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+        Comparamos seu jogo com <strong>1.000 jogos aleatórios</strong> do mesmo tamanho,
+        nos mesmos concursos. Seu jogo fez média de{" "}
+        <strong className="tabular-nums">{resultado.minhaMedia.toFixed(1)}</strong> acertos;
+        os aleatórios fizeram{" "}
+        <strong className="tabular-nums">{resultado.mediaAleatoria.toFixed(1)}</strong>. Isso
+        coloca seu jogo à frente de{" "}
+        <strong className="tabular-nums">{resultado.percentil}%</strong> dos jogos
+        aleatórios — {leitura}.
+      </p>
     </div>
   );
 }

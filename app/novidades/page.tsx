@@ -30,6 +30,8 @@ const RELEASES: Release[] = [
       "Instale o loter.ia como app no celular (PWA)",
       "Correção: conferir jogos não trava mais em celulares mais simples",
       "Novo layout com abas: Resumo, Análise, Palpites e Conferir — tudo no seu lugar",
+      "Conferidor repaginado: veja em quantos concursos seria premiado, gráfico de pontuações e comparação com a sorte explicadinha",
+      "Barra de navegação fixa embaixo no celular, como nos apps",
     ],
   },
   {
