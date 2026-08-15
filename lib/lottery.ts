@@ -174,9 +174,12 @@ type LatestDraw = Draw & {
   localSorteio?: string | null;
 };
 
-/** normaliza "BOTAFOGO         /SP" -> "BOTAFOGO /SP" */
+/** normaliza "BOTAFOGO         /SP" -> "BOTAFOGO /SP"; Caixa manda bytes nulos em jogos sem extra */
 function limpaTexto(valor?: string | null): string | null {
-  const limpo = valor?.replace(/\s+/g, " ").trim();
+  const limpo = valor
+    ?.replace(/[\u0000-\u001f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
   return limpo || null;
 }
 

@@ -531,7 +531,45 @@ export default function Dashboard() {
                   </div>
                 </div>
               </div>
-              <div className="overflow-x-auto">
+              {/* mobile: cards */}
+              <div className="space-y-3 p-4 md:hidden">
+                {data.draws.map((draw) => (
+                  <div
+                    key={draw.concurso}
+                    className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
+                  >
+                    <div className="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm">
+                      <span className="font-semibold tabular-nums">#{draw.concurso}</span>
+                      <span className="text-zinc-500 tabular-nums">{draw.data}</span>
+                      {draw.extra && (
+                        <span className="text-xs text-zinc-500">· {draw.extra}</span>
+                      )}
+                    </div>
+                    <div className="mb-2 flex flex-wrap gap-1">
+                      {draw.dezenas.map((n) => (
+                        <span
+                          key={n}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white tabular-nums"
+                          style={{ backgroundColor: config.color }}
+                        >
+                          {String(n).padStart(2, "0")}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="text-xs tabular-nums text-zinc-500">
+                      {draw.pares} pares · soma {draw.soma}
+                      {draw.repetidasAnterior != null && <> · repete {draw.repetidasAnterior}</>}
+                      {draw.consecutivos != null && draw.consecutivos > 0 && (
+                        <> · {draw.consecutivos} seq</>
+                      )}
+                      {draw.moldura != null && <> · moldura {draw.moldura}</>}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* desktop: tabela */}
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-sm">
                   <thead className="text-left text-zinc-500">
                     <tr>

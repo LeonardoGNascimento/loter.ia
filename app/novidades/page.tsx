@@ -26,6 +26,8 @@ const RELEASES: Release[] = [
       "Novos padrões: dezenas consecutivas e moldura do volante (Lotofácil)",
       "Time do Coração (Timemania) e Mês da Sorte (Dia de Sorte) nos resultados",
       "Alerta de resultado no Telegram (recurso para administradores)",
+      "Histórico de resultados adaptado para celular",
+      "Página de novidades — esta aqui 😉",
     ],
   },
   {
