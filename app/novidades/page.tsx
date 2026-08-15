@@ -32,6 +32,8 @@ const RELEASES: Release[] = [
       "Novo layout com abas: Resumo, Análise, Palpites e Conferir — tudo no seu lugar",
       "Conferidor repaginado: veja em quantos concursos seria premiado, gráfico de pontuações e comparação com a sorte explicadinha",
       "Barra de navegação fixa embaixo no celular, como nos apps",
+      "Ciclo das dezenas: veja quais dezenas faltam sair para fechar o ciclo atual",
+      "Palpites na prova: o app registra os palpites que gera e confere sozinho contra o sorteio seguinte — compare com o acaso",
     ],
   },
   {

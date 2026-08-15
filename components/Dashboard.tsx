@@ -468,6 +468,8 @@ export default function Dashboard() {
                 </div>
             </section>
 
+            <PalpitesHistorico game={game} data={data} />
+
               </>
             )}
 
@@ -601,6 +603,87 @@ export default function Dashboard() {
                       </>
                     );
                   })()}
+                </div>
+              )}
+            </section>
+
+            {/* ciclo das dezenas */}
+            <section className="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+              <h2 className="mb-1 text-lg font-semibold">🔄 Ciclo das dezenas</h2>
+              <p className="mb-4 text-xs text-zinc-400">
+                Um ciclo fecha quando todas as {config.max - config.min + 1} dezenas do
+                volante saem ao menos uma vez. Apostadores acompanham as que faltam para
+                fechar o ciclo atual — contado dentro do período analisado.
+              </p>
+
+              <div className="mb-4 grid grid-cols-3 gap-3">
+                <div className="rounded-xl bg-zinc-50 p-3 text-center dark:bg-zinc-800/60">
+                  <p className="text-2xl font-bold tabular-nums">
+                    {data.analise.ciclo.concursosNoCiclo}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    concursos no
+                    <br />
+                    ciclo atual
+                  </p>
+                </div>
+                <div className="rounded-xl bg-zinc-50 p-3 text-center dark:bg-zinc-800/60">
+                  <p className="text-2xl font-bold tabular-nums" style={{ color: config.color }}>
+                    {data.analise.ciclo.faltam.length}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    dezenas faltando
+                    <br />
+                    para fechar
+                  </p>
+                </div>
+                <div className="rounded-xl bg-zinc-50 p-3 text-center dark:bg-zinc-800/60">
+                  <p className="text-2xl font-bold tabular-nums">
+                    {data.analise.ciclo.mediaCiclo ?? "—"}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    média de concursos
+                    <br />
+                    por ciclo ({data.analise.ciclo.ciclosFechados} fechado
+                    {data.analise.ciclo.ciclosFechados === 1 ? "" : "s"})
+                  </p>
+                </div>
+              </div>
+
+              {data.analise.ciclo.concursosNoCiclo === 0 ? (
+                <p className="text-sm text-zinc-500">
+                  ✅ O ciclo fechou exatamente no último concurso — um ciclo novo começa
+                  no próximo sorteio, com todas as dezenas "faltando".
+                </p>
+              ) : data.analise.ciclo.faltam.length === 0 ? (
+                <p className="text-sm text-zinc-500">✅ Ciclo fechado no período.</p>
+              ) : (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold">
+                    Faltam sair no ciclo atual:
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {data.analise.ciclo.faltam.slice(0, 24).map((n) => (
+                      <span
+                        key={n}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white tabular-nums"
+                        style={{ backgroundColor: config.color }}
+                      >
+                        {String(n).padStart(2, "0")}
+                      </span>
+                    ))}
+                    {data.analise.ciclo.faltam.length > 24 && (
+                      <span className="inline-flex h-8 items-center px-1 text-xs text-zinc-500">
+                        +{data.analise.ciclo.faltam.length - 24}
+                      </span>
+                    )}
+                  </div>
+                  {data.analise.ciclo.ciclosFechados === 0 && (
+                    <p className="mt-2 text-[11px] text-zinc-400">
+                      Nenhum ciclo fechou dentro do período — aumente a quantidade de
+                      concursos analisados para ver ciclos completos.
+                    </p>
+                  )}
                 </div>
               )}
             </section>
@@ -1048,6 +1131,168 @@ function ComparacaoPeriodos({
           <Chips nums={quentesOutro} destaque={comuns} />
         </div>
       </div>
+    </section>
+  );
+}
+
+interface PalpiteRegistro {
+  /** Palpites gerados com dados ATÉ este concurso; o alvo da conferência é o seguinte */
+  concurso: number;
+  quando: string;
+  palpites: { nome: string; dezenas: number[] }[];
+}
+
+/** Registra os palpites que o app gera e confere contra o sorteio seguinte — transparência total */
+function PalpitesHistorico({ game, data }: { game: GameKey; data: GameStats }) {
+  const config = GAMES[game];
+  const storageKey = `loteria.palpites.${game}`;
+  const [registros, setRegistros] = useState<PalpiteRegistro[]>([]);
+
+  useEffect(() => {
+    let lidos: PalpiteRegistro[] = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+      if (Array.isArray(raw)) {
+        lidos = raw.filter(
+          (r): r is PalpiteRegistro =>
+            r != null && typeof r.concurso === "number" && Array.isArray(r.palpites)
+        );
+      }
+    } catch {
+      lidos = [];
+    }
+    // registra os palpites de hoje uma única vez por concurso
+    if (!lidos.some((r) => r.concurso === data.ultimoConcurso)) {
+      lidos = [
+        ...lidos,
+        {
+          concurso: data.ultimoConcurso,
+          quando: new Date().toISOString().slice(0, 10),
+          palpites: [
+            ...data.analise.sugestoes.map((s) => ({ nome: s.nome, dezenas: s.dezenas })),
+            { nome: "Pelos padrões", dezenas: data.analise.palpitePadroes.dezenas },
+          ],
+        },
+      ].slice(-30);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(lidos));
+      } catch {
+        // sem storage — histórico fica só na sessão
+      }
+    }
+    setRegistros(lidos);
+  }, [storageKey, data]);
+
+  const universo = config.max - config.min + 1;
+  const entradas = [...registros]
+    .sort((a, b) => b.concurso - a.concurso)
+    .map((r) => ({
+      ...r,
+      alvo: data.draws.find((d) => d.concurso === r.concurso + 1),
+    }));
+  const conferidas = entradas.filter((e) => e.alvo);
+
+  let totalAcertos = 0;
+  let totalEsperado = 0;
+  let totalPalpites = 0;
+  for (const e of conferidas) {
+    for (const p of e.palpites) {
+      totalAcertos += p.dezenas.filter((n) => e.alvo!.dezenas.includes(n)).length;
+      totalEsperado += (p.dezenas.length * e.alvo!.dezenas.length) / universo;
+      totalPalpites++;
+    }
+  }
+
+  return (
+    <section className="mb-6 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+      <h2 className="mb-1 text-lg font-semibold">📈 Palpites na prova</h2>
+      <p className="mb-4 text-xs text-zinc-400">
+        Transparência total: todo palpite que o app gera fica registrado neste navegador
+        e é conferido automaticamente contra o sorteio seguinte. Compare com o esperado
+        pelo puro acaso e tire suas conclusões.
+      </p>
+
+      {conferidas.length > 0 && totalPalpites > 0 && (
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:max-w-sm">
+          <div className="rounded-xl bg-zinc-50 p-3 text-center dark:bg-zinc-800/60">
+            <p className="text-2xl font-bold tabular-nums" style={{ color: config.color }}>
+              {(totalAcertos / totalPalpites).toFixed(1)}
+            </p>
+            <p className="text-[11px] text-zinc-500">
+              média de acertos
+              <br />
+              dos palpites do app
+            </p>
+          </div>
+          <div className="rounded-xl bg-zinc-50 p-3 text-center dark:bg-zinc-800/60">
+            <p className="text-2xl font-bold tabular-nums">
+              {(totalEsperado / totalPalpites).toFixed(1)}
+            </p>
+            <p className="text-[11px] text-zinc-500">
+              esperado pelo
+              <br />
+              puro acaso
+            </p>
+          </div>
+        </div>
+      )}
+
+      {entradas.length === 0 ||
+      (conferidas.length === 0 && entradas.length <= 1) ? (
+        <p className="text-sm text-zinc-500">
+          ⏳ Palpites de hoje registrados (gerados com dados até o concurso #
+          {data.ultimoConcurso}). Volte depois do próximo sorteio para ver quantos pontos
+          eles fizeram.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {entradas.slice(0, 6).map((e) => (
+            <div
+              key={e.concurso}
+              className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
+            >
+              <p className="mb-1.5 text-xs text-zinc-500">
+                Gerados com dados até <strong>#{e.concurso}</strong>
+                {e.alvo ? (
+                  <>
+                    {" "}
+                    → conferidos no <strong>#{e.alvo.concurso}</strong> ({e.alvo.data})
+                  </>
+                ) : e.concurso >= data.ultimoConcurso ? (
+                  " → aguardando o próximo sorteio"
+                ) : (
+                  " → concurso seguinte fora do período analisado"
+                )}
+              </p>
+              {e.alvo && (
+                <div className="flex flex-wrap gap-1.5">
+                  {e.palpites.map((p) => {
+                    const acertos = p.dezenas.filter((n) =>
+                      e.alvo!.dezenas.includes(n)
+                    ).length;
+                    const esperado = (p.dezenas.length * e.alvo!.dezenas.length) / universo;
+                    const acima = acertos > esperado;
+                    return (
+                      <span
+                        key={p.nome}
+                        className={`rounded-full px-2.5 py-1 text-xs tabular-nums ${
+                          acima
+                            ? "font-semibold text-white"
+                            : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                        }`}
+                        style={acima ? { backgroundColor: config.color } : undefined}
+                        title={`esperado pelo acaso: ${esperado.toFixed(1)}`}
+                      >
+                        {p.nome}: {acertos}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

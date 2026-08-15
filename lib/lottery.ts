@@ -104,6 +104,17 @@ export interface Combinacao {
   vezes: number;
 }
 
+export interface Ciclo {
+  /** Dezenas que ainda não saíram no ciclo atual */
+  faltam: number[];
+  /** Concursos decorridos no ciclo atual (dentro do período analisado) */
+  concursosNoCiclo: number;
+  /** Duração média (em concursos) dos ciclos fechados no período */
+  mediaCiclo: number | null;
+  /** Quantos ciclos fecharam dentro do período */
+  ciclosFechados: number;
+}
+
 export interface Analise {
   padroes: Padroes;
   sugestoes: Sugestao[];
@@ -112,6 +123,8 @@ export interface Analise {
   duplasQuentes: Combinacao[];
   /** Trios de dezenas que mais saíram juntos no período */
   triosQuentes: Combinacao[];
+  /** Ciclo das dezenas: até todas as dezenas do volante saírem ao menos 1 vez */
+  ciclo: Ciclo;
 }
 
 export interface FaixaProb {
@@ -559,6 +572,43 @@ function computeAnalise(config: GameConfig, draws: Draw[], stats: NumberStat[]):
     palpitePadroes: gerarPalpitePadroes(config, draws, padroes, porScore),
     duplasQuentes: topCombinacoes(draws, 2, 8),
     triosQuentes: topCombinacoes(draws, 3, 8),
+    ciclo: computeCiclo(config, draws),
+  };
+}
+
+/**
+ * Ciclo das dezenas: um ciclo fecha quando todas as dezenas do volante saíram
+ * ao menos uma vez. Contado dentro do período analisado (do concurso mais
+ * antigo para o mais recente), então períodos curtos podem não fechar ciclo.
+ */
+function computeCiclo(config: GameConfig, draws: Draw[]): Ciclo {
+  const universo = config.max - config.min + 1;
+  const cronologicos = [...draws].reverse(); // antigo -> recente
+  let vistos = new Set<number>();
+  let inicioCiclo = 0;
+  const duracoes: number[] = [];
+
+  cronologicos.forEach((draw, i) => {
+    for (const n of draw.dezenas) vistos.add(n);
+    if (vistos.size === universo) {
+      duracoes.push(i - inicioCiclo + 1);
+      vistos = new Set();
+      inicioCiclo = i + 1;
+    }
+  });
+
+  const faltam: number[] = [];
+  for (let n = config.min; n <= config.max; n++) {
+    if (!vistos.has(n)) faltam.push(n);
+  }
+
+  return {
+    faltam,
+    concursosNoCiclo: cronologicos.length - inicioCiclo,
+    mediaCiclo: duracoes.length
+      ? Number((duracoes.reduce((a, b) => a + b, 0) / duracoes.length).toFixed(1))
+      : null,
+    ciclosFechados: duracoes.length,
   };
 }
 
