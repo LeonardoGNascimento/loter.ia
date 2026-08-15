@@ -25,7 +25,6 @@ const RELEASES: Release[] = [
       "Linha do tempo por dezena: clique em qualquer número da grade e veja em quais concursos ele saiu",
       "Novos padrões: dezenas consecutivas e moldura do volante (Lotofácil)",
       "Time do Coração (Timemania) e Mês da Sorte (Dia de Sorte) nos resultados",
-      "Alerta de resultado no Telegram (recurso para administradores)",
       "Histórico de resultados adaptado para celular",
       "Página de novidades — esta aqui 😉",
     ],
